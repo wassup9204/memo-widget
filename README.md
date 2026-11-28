@@ -17,4 +17,4 @@
 
 ## 빌드
 `main` 브랜치에 push하면 GitHub Actions가 APK를 빌드해 Releases에 올립니다.
-서명키는 저장소에 두지 않고 Actions 비밀 설정 `KEYSTORE_B64`(keystore 파일의 base64)에서 빌드할 때 복원합니다.
+서명키는 비밀번호로 암호화한 `app/release.keystore.enc`로만 저장소에 있고, 빌드할 때 Actions 비밀 설정 `KEYSTORE_PASSWORD`로 풀어서 씁니다.

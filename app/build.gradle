@@ -16,7 +16,7 @@ android {
         versionName "1.${runNo}"
     }
 
-    // 고정 서명키(GitHub 비밀 설정 KEYSTORE_B64에서 빌드 때 복원). 항상 같은 키라 덮어 설치해도 데이터 유지
+    // 고정 서명키(암호화된 release.keystore.enc를 빌드 때 KEYSTORE_PASSWORD로 복원). 항상 같은 키라 덮어 설치해도 데이터 유지
     signingConfigs {
         release {
             storeFile file('release.keystore')
