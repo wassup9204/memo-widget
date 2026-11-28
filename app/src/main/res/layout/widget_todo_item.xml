@@ -5,14 +5,14 @@
     android:layout_height="wrap_content"
     android:gravity="center_vertical"
     android:orientation="horizontal"
-    android:paddingTop="8dp"
-    android:paddingBottom="8dp">
+    android:paddingTop="5dp"
+    android:paddingBottom="5dp">
 
     <!-- 누르면 바로 완료 -->
     <TextView
         android:id="@+id/t_check"
-        android:layout_width="38dp"
-        android:layout_height="38dp"
+        android:layout_width="34dp"
+        android:layout_height="34dp"
         android:background="@drawable/w_round"
         android:gravity="center"
         android:text="○"
@@ -34,24 +34,24 @@
             android:ellipsize="end"
             android:maxLines="2"
             android:textColor="#FFFFFF"
-            android:textSize="15sp"
+            android:textSize="17sp"
             android:textStyle="bold" />
 
         <TextView
             android:id="@+id/t_log"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="2dp"
+            android:layout_marginTop="1dp"
             android:ellipsize="end"
             android:maxLines="2"
             android:textColor="#FFD27A"
-            android:textSize="13sp" />
+            android:textSize="15sp" />
     </LinearLayout>
 
     <TextView
         android:id="@+id/t_note"
-        android:layout_width="54dp"
-        android:layout_height="30dp"
+        android:layout_width="46dp"
+        android:layout_height="28dp"
         android:layout_marginStart="8dp"
         android:background="@drawable/w_round"
         android:gravity="center"
