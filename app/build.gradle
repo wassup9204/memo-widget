@@ -1,0 +1,45 @@
+plugins {
+    id 'com.android.application'
+}
+
+def runNo = (System.getenv('GITHUB_RUN_NUMBER') ?: '1') as Integer
+
+android {
+    namespace 'com.wassup.memowidget'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'com.wassup.memowidget'
+        minSdk 26
+        targetSdk 34
+        versionCode runNo
+        versionName "1.${runNo}"
+    }
+
+    // 고정 서명키(GitHub 비밀 설정 KEYSTORE_B64에서 빌드 때 복원). 항상 같은 키라 덮어 설치해도 데이터 유지
+    signingConfigs {
+        release {
+            storeFile file('release.keystore')
+            storePassword 'memowidget'
+            keyAlias 'memo'
+            keyPassword 'memowidget'
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.release
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    lint {
+        checkReleaseBuilds false
+        abortOnError false
+    }
+}
