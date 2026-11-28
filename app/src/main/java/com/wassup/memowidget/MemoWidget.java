@@ -25,7 +25,9 @@ public class MemoWidget extends AppWidgetProvider {
     @Override
     public void onReceive(Context c, Intent i) {
         super.onReceive(c, i);
-        if (ACTION_REFRESH.equals(i.getAction())) updateAll(c);
+        // ↻ 버튼, 또는 앱이 업데이트된 직후 위젯을 다시 연결
+        if (ACTION_REFRESH.equals(i.getAction())
+                || Intent.ACTION_MY_PACKAGE_REPLACED.equals(i.getAction())) updateAll(c);
     }
 
     public static void updateAll(Context c) {

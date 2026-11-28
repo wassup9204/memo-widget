@@ -100,6 +100,7 @@ public class MainActivity extends Activity {
         super.onResume();
         tasks = Store.load(this); // 위젯에서 완료한 것 반영
         render();
+        MemoWidget.updateAll(this); // 앱을 열 때마다 위젯도 다시 연결·갱신
         if (System.currentTimeMillis() - lastCheck > 10 * 60 * 1000) checkUpdate(false);
     }
 
