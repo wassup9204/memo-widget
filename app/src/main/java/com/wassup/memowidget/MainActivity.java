@@ -558,10 +558,31 @@ public class MainActivity extends Activity {
                     break;
                 }
                 Task.Note n = t.notes.get(k);
+                int noteBg = SOFT == 0xFF3B2129 ? 0xFF2A2620 : 0xFFFFF6E0;
+                LinearLayout row = vbox();
+                row.setBackground(round(noteBg, noteBg, 6));
+                row.setPadding(dp(10), dp(6), dp(6), dp(4));
                 TextView nt = tv(Task.noteTime(n.t) + "  " + n.text, 15, INK, false);
-                nt.setPadding(dp(10), dp(4), 0, dp(4));
-                nt.setBackground(round(SOFT == 0xFF3B2129 ? 0xFF2A2620 : 0xFFFFF6E0, SOFT == 0xFF3B2129 ? 0xFF2A2620 : 0xFFFFF6E0, 6));
-                c.addView(nt, lp(-1, -2, 0, dp(3), 0, 0));
+                row.addView(nt);
+                // 메모마다 수정 / 삭제
+                LinearLayout acts = hbox();
+                acts.setGravity(Gravity.END);
+                TextView ed = smallAct("수정", TEAL);
+                TextView rm = smallAct("삭제", CLARET);
+                acts.addView(ed);
+                acts.addView(rm);
+                row.addView(acts, lp(-1, -2, 0, 0, 0, 0));
+                ed.setOnClickListener(v -> editNoteDialog(t, n));
+                rm.setOnClickListener(v -> new AlertDialog.Builder(this)
+                        .setMessage("이 메모를 삭제할까요?\n\n" + n.text)
+                        .setPositiveButton("삭제", (d, w) -> {
+                            t.notes.remove(n);
+                            save();
+                            toast("메모를 삭제했어요");
+                        })
+                        .setNegativeButton("취소", null)
+                        .show());
+                c.addView(row, lp(-1, -2, 0, dp(4), 0, 0));
                 shown++;
             }
         }
@@ -655,6 +676,38 @@ public class MainActivity extends Activity {
                     }
                     save();
                     toast("메모했어요");
+                })
+                .setNegativeButton("취소", null)
+                .show();
+        e.requestFocus();
+    }
+
+    private TextView smallAct(String label, int color) {
+        TextView x = tv(label, 14, color, true);
+        x.setPadding(dp(12), dp(8), dp(12), dp(8));   // 누르기 쉬운 크기
+        x.setMinHeight(dp(36));
+        return x;
+    }
+
+    /** 남긴 메모 고치기. */
+    private void editNoteDialog(Task t, Task.Note n) {
+        LinearLayout wrap = vbox();
+        wrap.setPadding(dp(20), dp(8), dp(20), 0);
+        EditText e = input(n.text, "");
+        e.setMinLines(2);
+        e.setGravity(Gravity.TOP);
+        e.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        e.setSelection(e.getText().length());
+        wrap.addView(e);
+        new AlertDialog.Builder(this)
+                .setTitle("메모 수정")
+                .setView(wrap)
+                .setPositiveButton("저장", (d, w) -> {
+                    String text = e.getText().toString().trim();
+                    if (text.isEmpty()) return;
+                    n.text = text;
+                    save();
+                    toast("메모를 수정했어요");
                 })
                 .setNegativeButton("취소", null)
                 .show();
