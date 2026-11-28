@@ -56,6 +56,7 @@
                 android:textColor="#FFFFFF"
                 android:textSize="11sp"
                 android:textStyle="bold" />
+
         </LinearLayout>
 
         <TextView
@@ -66,6 +67,16 @@
             android:ellipsize="end"
             android:singleLine="true"
             android:textColor="#8FD3FF"
+            android:textSize="13sp" />
+
+        <TextView
+            android:id="@+id/i_log"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="3dp"
+            android:ellipsize="end"
+            android:maxLines="2"
+            android:textColor="#FFD27A"
             android:textSize="13sp" />
 
         <TextView
@@ -106,6 +117,18 @@
             android:gravity="center"
             android:text="완료"
             android:textColor="#FFFFFF"
+            android:textSize="13sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/i_note"
+            android:layout_width="54dp"
+            android:layout_height="30dp"
+            android:layout_marginTop="6dp"
+            android:background="@drawable/w_round"
+            android:gravity="center"
+            android:text="기록"
+            android:textColor="#FFD27A"
             android:textSize="13sp"
             android:textStyle="bold" />
     </LinearLayout>

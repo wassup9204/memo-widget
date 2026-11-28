@@ -80,6 +80,7 @@ public class MainActivity extends Activity {
     private Updater.Info latest;
     private long lastCheck = 0;
     private boolean installing = false;
+    private boolean pendingNote = false;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -178,6 +179,8 @@ public class MainActivity extends Activity {
         String f = i.getStringExtra("focus");
         if (f != null) {
             detailId = f;          // 위젯에서 메모를 누름 → 그 메모 화면
+            pendingNote = i.getBooleanExtra("addNote", false); // 위젯의 '기록' 버튼
+            i.removeExtra("addNote");
         } else if (i.getBooleanExtra("compose", false)) {
             detailId = null;       // 위젯의 + / 제목 → 메모 입력
             scroll.post(() -> {
@@ -423,7 +426,9 @@ public class MainActivity extends Activity {
 
     private boolean match(Task t) {
         if (query.isEmpty()) return true;
-        String hay = (t.mgmt + " " + t.building + " " + t.phone + " " + t.raw + " " + t.result).toLowerCase(Locale.ROOT);
+        StringBuilder nb = new StringBuilder();
+        for (Task.Note n : t.notes) nb.append(' ').append(n.text);
+        String hay = (t.mgmt + " " + t.building + " " + t.phone + " " + t.raw + " " + t.result + nb).toLowerCase(Locale.ROOT);
         if (hay.contains(query.toLowerCase(Locale.ROOT))) return true;
         String qd = query.replaceAll("\\D", "");
         return qd.length() >= 3 && t.phone.replaceAll("\\D", "").contains(qd);
@@ -453,6 +458,11 @@ public class MainActivity extends Activity {
         searchBox.setVisibility(inDetail ? View.GONE : View.VISIBLE);
         if (inDetail) {
             listBox.addView(taskCard(detail, true), lp(-1, -2, 0, 0, 0, dp(12)));
+            if (pendingNote) {
+                pendingNote = false;
+                final Task dt = detail;
+                scroll.post(() -> noteDialog(dt));
+            }
             scroll.post(() -> scroll.scrollTo(0, 0));
             return;
         }
@@ -534,6 +544,28 @@ public class MainActivity extends Activity {
         if (!t.note.isEmpty()) c.addView(meta("기타", t.note));
         c.addView(meta("접수", when(t.created)));
 
+        if (!t.notes.isEmpty()) {
+            TextView h = tv("기록", 13, MUTE, true);
+            h.setPadding(0, dp(8), 0, dp(2));
+            c.addView(h);
+            int shown = 0;
+            for (int k = t.notes.size() - 1; k >= 0; k--) {   // 최근 기록이 위로
+                if (!full && shown == 2) {
+                    TextView more = tv("… 이전 기록 " + (k + 1) + "개 더 보기", 13, TEAL, true);
+                    more.setPadding(0, dp(4), 0, 0);
+                    more.setOnClickListener(v -> { detailId = t.id; render(); });
+                    c.addView(more);
+                    break;
+                }
+                Task.Note n = t.notes.get(k);
+                TextView nt = tv(Task.noteTime(n.t) + "  " + n.text, 15, INK, false);
+                nt.setPadding(dp(10), dp(4), 0, dp(4));
+                nt.setBackground(round(SOFT == 0xFF3B2129 ? 0xFF2A2620 : 0xFFFFF6E0, SOFT == 0xFF3B2129 ? 0xFF2A2620 : 0xFFFFF6E0, 6));
+                c.addView(nt, lp(-1, -2, 0, dp(3), 0, 0));
+                shown++;
+            }
+        }
+
         TextView raw = tv("원본: " + t.raw, full ? 16 : 13, full ? INK : MUTE, false);
         if (full) raw.setBackground(round(BG, LINE, 10));
         if (full) raw.setPadding(dp(12), dp(10), dp(12), dp(10));
@@ -547,10 +579,13 @@ public class MainActivity extends Activity {
             LinearLayout r1 = hbox();
             Button done = btn("완료", TEAL, WHITE);
             Button call = btn("전화", PAPER, INK);
+            Button note = btn("기록", PAPER, INK);
             r1.addView(done, weight(0));
+            r1.addView(note, weight(dp(6)));
             if (!t.phone.isEmpty()) r1.addView(call, weight(dp(6)));
             c.addView(r1, lp(-1, -2, 0, dp(10), 0, 0));
             done.setOnClickListener(v -> completeDialog(t));
+            note.setOnClickListener(v -> noteDialog(t));
             call.setOnClickListener(v -> dial(t));
         }
         LinearLayout r2 = hbox();
@@ -594,6 +629,36 @@ public class MainActivity extends Activity {
                 .show());
         outer.setTag(t.id);
         return outer;
+    }
+
+    /** 통화·진행 기록 남기기. */
+    private void noteDialog(Task t) {
+        LinearLayout wrap = vbox();
+        wrap.setPadding(dp(20), dp(8), dp(20), 0);
+        EditText e = input("", "예: 내일 오전에 다시 전화 달라고 함");
+        e.setMinLines(2);
+        e.setGravity(Gravity.TOP);
+        e.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        wrap.addView(e);
+
+        new AlertDialog.Builder(this)
+                .setTitle((t.mgmt.isEmpty() ? t.building : t.mgmt) + " 기록")
+                .setView(wrap)
+                .setPositiveButton("저장", (d, w) -> {
+                    String text = e.getText().toString().trim();
+                    if (text.isEmpty()) return;
+                    {
+                        Task.Note n = new Task.Note();
+                        n.t = System.currentTimeMillis();
+                        n.text = text;
+                        t.notes.add(n);
+                    }
+                    save();
+                    toast("기록했어요");
+                })
+                .setNegativeButton("취소", null)
+                .show();
+        e.requestFocus();
     }
 
     private void completeDialog(Task t) {

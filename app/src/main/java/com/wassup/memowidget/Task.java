@@ -1,7 +1,15 @@
 package com.wassup.memowidget;
 
+import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
+
+import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Calendar;
+import java.util.Date;
+import java.util.List;
+import java.util.Locale;
 
 /** 메모 한 건. */
 public class Task {
@@ -9,6 +17,13 @@ public class Task {
             type = "", wish = "", note = "", result = "";
     public boolean urgent, done;
     public long created, doneAt;
+    /** 통화·진행 기록. 오래된 것 → 최근 순으로 저장. */
+    public List<Note> notes = new ArrayList<>();
+
+    public static class Note {
+        public long t;
+        public String text = "";
+    }
 
     public JSONObject toJson() {
         JSONObject o = new JSONObject();
@@ -17,6 +32,9 @@ public class Task {
                     .put("phone", phone).put("kind", kind).put("type", type).put("wish", wish)
                     .put("note", note).put("result", result).put("urgent", urgent)
                     .put("done", done).put("created", created).put("doneAt", doneAt);
+            JSONArray a = new JSONArray();
+            for (Note n : notes) a.put(new JSONObject().put("t", n.t).put("text", n.text));
+            o.put("notes", a);
         } catch (JSONException ignored) {
         }
         return o;
@@ -38,11 +56,41 @@ public class Task {
         t.done = o.optBoolean("done");
         t.created = o.optLong("created");
         t.doneAt = o.optLong("doneAt");
+        JSONArray a = o.optJSONArray("notes");
+        if (a != null) {
+            for (int i = 0; i < a.length(); i++) {
+                JSONObject n = a.optJSONObject(i);
+                if (n == null) continue;
+                Note x = new Note();
+                x.t = n.optLong("t");
+                x.text = n.optString("text");
+                t.notes.add(x);
+            }
+        }
         return t;
     }
 
     public Task copy() {
         return fromJson(toJson());
+    }
+
+    public Note lastNote() {
+        return notes.isEmpty() ? null : notes.get(notes.size() - 1);
+    }
+
+    public static long dayStart(long ms) {
+        Calendar c = Calendar.getInstance();
+        c.setTimeInMillis(ms);
+        c.set(Calendar.HOUR_OF_DAY, 0);
+        c.set(Calendar.MINUTE, 0);
+        c.set(Calendar.SECOND, 0);
+        c.set(Calendar.MILLISECOND, 0);
+        return c.getTimeInMillis();
+    }
+
+    public static String noteTime(long ms) {
+        boolean today = dayStart(ms) == dayStart(System.currentTimeMillis());
+        return new SimpleDateFormat(today ? "'오늘' HH:mm" : "M/d HH:mm", Locale.KOREA).format(new Date(ms));
     }
 
     /** 첫 번째 연락처의 숫자만. */

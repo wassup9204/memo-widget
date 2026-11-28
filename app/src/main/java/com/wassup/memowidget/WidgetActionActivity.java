@@ -35,9 +35,10 @@ public class WidgetActionActivity extends Activity {
                             Toast.LENGTH_SHORT).show();
                     break;
                 }
-                default:
+                default: // "open" 또는 "note"
                     startActivity(new Intent(this, MainActivity.class)
                             .putExtra("focus", id)
+                            .putExtra("addNote", "note".equals(act))
                             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP));
             }
         }

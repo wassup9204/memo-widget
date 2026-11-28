@@ -54,6 +54,16 @@ public class WidgetService extends RemoteViewsService {
             v.setTextViewText(R.id.i_sub, sub.toString());
 
             v.setTextViewText(R.id.i_memo, t.raw);
+
+            // 가장 최근 기록
+            Task.Note last = t.lastNote();
+            if (last != null) {
+                v.setViewVisibility(R.id.i_log, View.VISIBLE);
+                v.setTextViewText(R.id.i_log, "↳ " + Task.noteTime(last.t) + "  " + last.text);
+            } else {
+                v.setViewVisibility(R.id.i_log, View.GONE);
+            }
+            fill(v, R.id.i_note, "note", t.id);
             v.setViewVisibility(R.id.i_call, t.firstPhoneDigits().isEmpty() ? View.GONE : View.VISIBLE);
             fill(v, R.id.i_call, "call", t.id);
             fill(v, R.id.i_done, "done", t.id);
