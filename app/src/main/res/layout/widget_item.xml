@@ -127,7 +127,7 @@
             android:layout_marginTop="6dp"
             android:background="@drawable/w_round"
             android:gravity="center"
-            android:text="기록"
+            android:text="메모"
             android:textColor="#FFD27A"
             android:textSize="13sp"
             android:textStyle="bold" />

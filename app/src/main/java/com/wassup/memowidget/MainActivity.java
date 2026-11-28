@@ -179,7 +179,7 @@ public class MainActivity extends Activity {
         String f = i.getStringExtra("focus");
         if (f != null) {
             detailId = f;          // 위젯에서 메모를 누름 → 그 메모 화면
-            pendingNote = i.getBooleanExtra("addNote", false); // 위젯의 '기록' 버튼
+            pendingNote = i.getBooleanExtra("addNote", false); // 위젯의 '메모' 버튼
             i.removeExtra("addNote");
         } else if (i.getBooleanExtra("compose", false)) {
             detailId = null;       // 위젯의 + / 제목 → 메모 입력
@@ -545,13 +545,13 @@ public class MainActivity extends Activity {
         c.addView(meta("접수", when(t.created)));
 
         if (!t.notes.isEmpty()) {
-            TextView h = tv("기록", 13, MUTE, true);
+            TextView h = tv("메모", 13, MUTE, true);
             h.setPadding(0, dp(8), 0, dp(2));
             c.addView(h);
             int shown = 0;
-            for (int k = t.notes.size() - 1; k >= 0; k--) {   // 최근 기록이 위로
+            for (int k = t.notes.size() - 1; k >= 0; k--) {   // 최근 메모가 위로
                 if (!full && shown == 2) {
-                    TextView more = tv("… 이전 기록 " + (k + 1) + "개 더 보기", 13, TEAL, true);
+                    TextView more = tv("… 이전 메모 " + (k + 1) + "개 더 보기", 13, TEAL, true);
                     more.setPadding(0, dp(4), 0, 0);
                     more.setOnClickListener(v -> { detailId = t.id; render(); });
                     c.addView(more);
@@ -579,7 +579,7 @@ public class MainActivity extends Activity {
             LinearLayout r1 = hbox();
             Button done = btn("완료", TEAL, WHITE);
             Button call = btn("전화", PAPER, INK);
-            Button note = btn("기록", PAPER, INK);
+            Button note = btn("메모", PAPER, INK);
             r1.addView(done, weight(0));
             r1.addView(note, weight(dp(6)));
             if (!t.phone.isEmpty()) r1.addView(call, weight(dp(6)));
@@ -642,7 +642,7 @@ public class MainActivity extends Activity {
         wrap.addView(e);
 
         new AlertDialog.Builder(this)
-                .setTitle((t.mgmt.isEmpty() ? t.building : t.mgmt) + " 기록")
+                .setTitle((t.mgmt.isEmpty() ? t.building : t.mgmt) + " 메모")
                 .setView(wrap)
                 .setPositiveButton("저장", (d, w) -> {
                     String text = e.getText().toString().trim();
@@ -654,7 +654,7 @@ public class MainActivity extends Activity {
                         t.notes.add(n);
                     }
                     save();
-                    toast("기록했어요");
+                    toast("메모했어요");
                 })
                 .setNegativeButton("취소", null)
                 .show();
