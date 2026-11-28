@@ -16,6 +16,10 @@ public class Task {
     public String id = "", raw = "", mgmt = "", building = "", phone = "", kind = "",
             type = "", wish = "", note = "", result = "";
     public boolean urgent, done;
+    /** 종류: "" = 일정 메모, "todo" = 일반 할 일 */
+    public String cat = "";
+    /** 할 일 내용 (할 일일 때만) */
+    public String title = "";
     public long created, doneAt;
     /** 통화·진행 기록. 오래된 것 → 최근 순으로 저장. */
     public List<Note> notes = new ArrayList<>();
@@ -31,7 +35,8 @@ public class Task {
             o.put("id", id).put("raw", raw).put("mgmt", mgmt).put("building", building)
                     .put("phone", phone).put("kind", kind).put("type", type).put("wish", wish)
                     .put("note", note).put("result", result).put("urgent", urgent)
-                    .put("done", done).put("created", created).put("doneAt", doneAt);
+                    .put("done", done).put("created", created).put("doneAt", doneAt)
+                    .put("cat", cat).put("title", title);
             JSONArray a = new JSONArray();
             for (Note n : notes) a.put(new JSONObject().put("t", n.t).put("text", n.text));
             o.put("notes", a);
@@ -56,6 +61,8 @@ public class Task {
         t.done = o.optBoolean("done");
         t.created = o.optLong("created");
         t.doneAt = o.optLong("doneAt");
+        t.cat = o.optString("cat");
+        t.title = o.optString("title");
         JSONArray a = o.optJSONArray("notes");
         if (a != null) {
             for (int i = 0; i < a.length(); i++) {
@@ -72,6 +79,16 @@ public class Task {
 
     public Task copy() {
         return fromJson(toJson());
+    }
+
+    public boolean isTodo() {
+        return "todo".equals(cat);
+    }
+
+    /** 화면·알림에 쓸 짧은 이름. */
+    public String label() {
+        if (isTodo()) return title;
+        return mgmt.isEmpty() ? building : mgmt;
     }
 
     public Note lastNote() {

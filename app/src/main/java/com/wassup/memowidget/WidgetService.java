@@ -1,5 +1,6 @@
 package com.wassup.memowidget;
 
+import android.appwidget.AppWidgetManager;
 import android.content.Context;
 import android.content.Intent;
 import android.view.View;
@@ -13,22 +14,27 @@ import java.util.List;
 public class WidgetService extends RemoteViewsService {
     @Override
     public RemoteViewsFactory onGetViewFactory(Intent intent) {
-        return new Factory(getApplicationContext());
+        int id = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID);
+        return new Factory(getApplicationContext(), id);
     }
 
     static class Factory implements RemoteViewsFactory {
         private final Context c;
+        private final int widgetId;
         private List<Task> items = new ArrayList<>();
+        private boolean todoTab = false;
 
-        Factory(Context c) {
+        Factory(Context c, int widgetId) {
             this.c = c;
+            this.widgetId = widgetId;
         }
 
         @Override public void onCreate() {}
 
         @Override
         public void onDataSetChanged() {
-            items = Store.pending(Store.load(c));
+            todoTab = MemoWidget.getTab(c, widgetId) == 1;
+            items = Store.pendingOf(Store.load(c), todoTab);
         }
 
         @Override public void onDestroy() {}
@@ -40,9 +46,10 @@ public class WidgetService extends RemoteViewsService {
 
         @Override
         public RemoteViews getViewAt(int pos) {
-            RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget_item);
-            if (pos >= items.size()) return v;
+            if (pos >= items.size()) return new RemoteViews(c.getPackageName(), R.layout.widget_item);
             Task t = items.get(pos);
+            if (t.isTodo()) return todoView(t);
+            RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget_item);
             v.setTextViewText(R.id.i_mg, t.mgmt.isEmpty() ? "번호없음" : t.mgmt);
             v.setTextViewText(R.id.i_bld, t.building.isEmpty() ? t.type : t.building);
             v.setViewVisibility(R.id.i_tag, t.urgent ? View.VISIBLE : View.GONE);
@@ -71,6 +78,22 @@ public class WidgetService extends RemoteViewsService {
             return v;
         }
 
+        private RemoteViews todoView(Task t) {
+            RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget_todo_item);
+            v.setTextViewText(R.id.t_title, t.title);
+            Task.Note last = t.lastNote();
+            if (last != null) {
+                v.setViewVisibility(R.id.t_log, View.VISIBLE);
+                v.setTextViewText(R.id.t_log, "↳ " + Task.noteTime(last.t) + "  " + last.text);
+            } else {
+                v.setViewVisibility(R.id.t_log, View.GONE);
+            }
+            fill(v, R.id.t_check, "done", t.id);
+            fill(v, R.id.t_note, "note", t.id);
+            fill(v, R.id.t_row, "open", t.id);
+            return v;
+        }
+
         private static void fill(RemoteViews v, int viewId, String act, String taskId) {
             Intent i = new Intent();
             i.putExtra("act", act);
@@ -79,7 +102,7 @@ public class WidgetService extends RemoteViewsService {
         }
 
         @Override public RemoteViews getLoadingView() { return null; }
-        @Override public int getViewTypeCount() { return 1; }
+        @Override public int getViewTypeCount() { return 2; }
         @Override public long getItemId(int pos) { return pos; }
         @Override public boolean hasStableIds() { return false; }
     }

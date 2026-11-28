@@ -45,7 +45,7 @@ import java.util.function.Consumer;
 /** 메모 붙여넣기 → 정리 → 할 일 / 완료 목록. 화면은 코드로 그림. */
 public class MainActivity extends Activity {
     // 색: 휴대폰 다크 모드 설정에 따라 onCreate에서 정함
-    int BG, PAPER, INK, MUTE, LINE, TEAL, CLARET, TSOFT, SOFT, HINT, ON_INK;
+    int BG, PAPER, INK, MUTE, LINE, TEAL, CLARET, TSOFT, SOFT, HINT, ON_INK, VIOLET, VSOFT;
     static final int WHITE = 0xFFFFFFFF;
 
     private void initColors() {
@@ -55,24 +55,32 @@ public class MainActivity extends Activity {
         if (dark) {
             BG = 0xFF121214; PAPER = 0xFF1F1F22; INK = 0xFFF2EEEC; MUTE = 0xFFA39C9A; LINE = 0xFF35353B;
             TEAL = 0xFF2A9BA5; CLARET = 0xFFD63D68; TSOFT = 0xFF16333A; SOFT = 0xFF3B2129;
-            HINT = 0xFF6F6A6A; ON_INK = 0xFF121214;
+            HINT = 0xFF6F6A6A; ON_INK = 0xFF121214; VIOLET = 0xFF9D8CFF; VSOFT = 0xFF26223D;
         } else {
             BG = 0xFFFBEFEA; PAPER = 0xFFFFFFFF; INK = 0xFF1A1817; MUTE = 0xFF6E625C; LINE = 0xFFECD8CF;
             TEAL = 0xFF0D7680; CLARET = 0xFF990F3D; TSOFT = 0xFFDFF0F0; SOFT = 0xFFFFE3DC;
-            HINT = 0xFFA89D97; ON_INK = 0xFFFFFFFF;
+            HINT = 0xFFA89D97; ON_INK = 0xFFFFFFFF; VIOLET = 0xFF5B45B0; VSOFT = 0xFFEDE8FF;
         }
     }
 
     private List<Task> tasks = new ArrayList<>();
     private final List<Task> drafts = new ArrayList<>();
     private String editId = null, query = "", detailId = null;
-    private boolean showDone = false;
+    /** 목록 탭: 0 일정, 1 할 일, 2 완료 */
+    private int tab = 0;
+    /** 완료 탭 거르기: 0 전체, 1 일정, 2 할 일 */
+    private int doneFilter = 0;
+    /** 입력칸: false 일정 메모 붙여넣기, true 할 일 */
+    private boolean todoMode = false;
 
     private ScrollView scroll;
     private EditText memo;
     private LinearLayout draftBox, listBox;
     private TextView stats;
-    private Button tabTodo, tabDone, backBtn;
+    private Button tabSched, tabTodo, tabDone, backBtn, modeSched, modeTodo;
+    private Button[] doneChips = new Button[3];
+    private LinearLayout memoPane, todoPane, doneFilterRow;
+    private EditText todoInput;
     private View inputBox, tabsRow, searchBox;
     private LinearLayout updateBar;
     private TextView updateText, versionText;
@@ -172,6 +180,7 @@ public class MainActivity extends Activity {
         if (Intent.ACTION_SEND.equals(i.getAction())) {
             String text = i.getStringExtra(Intent.EXTRA_TEXT);
             if (text != null) {
+                setMode(false);
                 memo.setText(text);
                 parseMemo();
             }
@@ -182,12 +191,16 @@ public class MainActivity extends Activity {
             pendingNote = i.getBooleanExtra("addNote", false); // 위젯의 '메모' 버튼
             i.removeExtra("addNote");
         } else if (i.getBooleanExtra("compose", false)) {
-            detailId = null;       // 위젯의 + / 제목 → 메모 입력
+            detailId = null;       // 위젯의 + → 입력칸 (탭에 따라 일정/할 일)
+            boolean todo = i.getBooleanExtra("todo", false);
+            setMode(todo);
+            tab = todo ? 1 : 0;
+            final EditText target = todo ? todoInput : memo;
             scroll.post(() -> {
                 scroll.scrollTo(0, 0);
-                memo.requestFocus();
+                target.requestFocus();
                 InputMethodManager im = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
-                im.showSoftInput(memo, InputMethodManager.SHOW_IMPLICIT);
+                im.showSoftInput(target, InputMethodManager.SHOW_IMPLICIT);
             });
         }
     }
@@ -236,6 +249,36 @@ public class MainActivity extends Activity {
         LinearLayout box = card(PAPER, LINE);
         inputBox = box;
         root.addView(box, lp(-1, -2, 0, 0, 0, dp(16)));
+        LinearLayout modes = hbox();
+        modeSched = btn("일정 메모", INK, ON_INK);
+        modeTodo = btn("할 일", PAPER, INK);
+        modes.addView(modeSched, weight(0));
+        modes.addView(modeTodo, weight(dp(6)));
+        box.addView(modes, lp(-1, -2, 0, 0, 0, dp(10)));
+        modeSched.setOnClickListener(v -> setMode(false));
+        modeTodo.setOnClickListener(v -> setMode(true));
+
+        // 할 일 입력: 한 줄 적고 추가
+        todoPane = vbox();
+        LinearLayout trow = hbox();
+        trow.setGravity(Gravity.CENTER_VERTICAL);
+        todoInput = input("", "할 일 입력 (예: 견적서 보내기)");
+        todoInput.setSingleLine(true);
+        todoInput.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
+        trow.addView(todoInput, new LinearLayout.LayoutParams(0, -2, 1));
+        Button tadd = btn("추가", VIOLET, WHITE);
+        trow.addView(tadd, lp(-2, -2, dp(6), 0, 0, 0));
+        todoPane.addView(trow);
+        TextView th = tv("적고 추가를 누르면 '할 일' 탭에 쌓여요. 키보드의 완료 버튼으로도 추가돼요.", 13, MUTE, false);
+        th.setPadding(0, dp(8), 0, 0);
+        todoPane.addView(th);
+        box.addView(todoPane);
+        tadd.setOnClickListener(v -> addTodo());
+        todoInput.setOnEditorActionListener((v, actionId, ev) -> { addTodo(); return true; });
+
+        memoPane = vbox();
+        box.addView(memoPane);
+        box = memoPane; // 아래 일정 메모 입력 요소는 memoPane 안으로
         box.addView(tv("받은 메모 붙여넣기", 16, INK, true));
         memo = input("", "413-3942(정기1) 유초현장입니다. 검사일정 빨리 잡아주세요 010-2737-7157\n여러 건은 줄을 바꿔 한 번에 넣어도 돼요.");
         memo.setMinLines(3);
@@ -278,16 +321,32 @@ public class MainActivity extends Activity {
         });
 
         LinearLayout tabs = hbox();
-        tabTodo = btn("할 일", INK, ON_INK);
-        tabDone = btn("완료 목록", PAPER, INK);
-        tabs.addView(tabTodo, weight(0));
+        tabSched = btn("일정", INK, ON_INK);
+        tabTodo = btn("할 일", PAPER, INK);
+        tabDone = btn("완료", PAPER, INK);
+        tabs.addView(tabSched, weight(0));
+        tabs.addView(tabTodo, weight(dp(6)));
         tabs.addView(tabDone, weight(dp(6)));
         root.addView(tabs, lp(-1, -2, 0, 0, 0, dp(10)));
         tabsRow = tabs;
-        tabTodo.setOnClickListener(v -> { showDone = false; render(); });
-        tabDone.setOnClickListener(v -> { showDone = true; render(); });
+        tabSched.setOnClickListener(v -> { tab = 0; setMode(false); render(); });
+        tabTodo.setOnClickListener(v -> { tab = 1; setMode(true); render(); });
+        tabDone.setOnClickListener(v -> { tab = 2; render(); });
 
-        EditText search = input("", "관리번호, 건물명, 연락처로 검색");
+        doneFilterRow = hbox();
+        String[] fl = {"전체", "일정", "할 일"};
+        for (int k = 0; k < 3; k++) {
+            final int idx = k;
+            doneChips[k] = btn(fl[k], PAPER, INK);
+            doneChips[k].setTextSize(14);
+            doneChips[k].setMinHeight(dp(38));
+            doneChips[k].setMinimumHeight(dp(38));
+            doneChips[k].setOnClickListener(v -> { doneFilter = idx; render(); });
+            doneFilterRow.addView(doneChips[k], weight(k == 0 ? 0 : dp(6)));
+        }
+        root.addView(doneFilterRow, lp(-1, -2, 0, 0, 0, dp(10)));
+
+        EditText search = input("", "검색 (관리번호, 건물명, 연락처, 할 일, 메모)");
         search.setSingleLine(true);
         search.addTextChangedListener(new Watcher(s -> { query = s.trim(); render(); }));
         root.addView(search, lp(-1, -2, 0, 0, 0, dp(12)));
@@ -301,6 +360,59 @@ public class MainActivity extends Activity {
         versionText.setPadding(0, dp(20), 0, dp(8));
         versionText.setOnClickListener(v -> checkUpdate(true));
         root.addView(versionText, lp(-1, -2, 0, 0, 0, 0));
+    }
+
+    // ---------------- 입력 모드 / 할 일 ----------------
+
+    private void setMode(boolean todo) {
+        todoMode = todo;
+        if (memoPane == null) return;
+        memoPane.setVisibility(todo ? View.GONE : View.VISIBLE);
+        todoPane.setVisibility(todo ? View.VISIBLE : View.GONE);
+        modeSched.setBackground(round(todo ? PAPER : INK, todo ? LINE : INK, 10));
+        modeSched.setTextColor(todo ? INK : ON_INK);
+        modeTodo.setBackground(round(todo ? VIOLET : PAPER, todo ? VIOLET : LINE, 10));
+        modeTodo.setTextColor(todo ? WHITE : INK);
+    }
+
+    private void addTodo() {
+        String s = todoInput.getText().toString().trim();
+        if (s.isEmpty()) {
+            toast("할 일을 입력해 주세요");
+            return;
+        }
+        Task t = new Task();
+        t.id = UUID.randomUUID().toString();
+        t.cat = "todo";
+        t.title = s;
+        t.type = "할 일";
+        t.created = System.currentTimeMillis();
+        tasks.add(t);
+        todoInput.setText("");
+        tab = 1;
+        save();
+        toast("할 일에 추가했어요");
+    }
+
+    private void editTodoDialog(Task t) {
+        LinearLayout wrap = vbox();
+        wrap.setPadding(dp(20), dp(8), dp(20), 0);
+        EditText e = input(t.title, "");
+        e.setSelection(e.getText().length());
+        wrap.addView(e);
+        new AlertDialog.Builder(this)
+                .setTitle("할 일 수정")
+                .setView(wrap)
+                .setPositiveButton("저장", (d, w) -> {
+                    String s2 = e.getText().toString().trim();
+                    if (s2.isEmpty()) return;
+                    t.title = s2;
+                    save();
+                    toast("수정했어요");
+                })
+                .setNegativeButton("취소", null)
+                .show();
+        e.requestFocus();
     }
 
     // ---------------- 메모 정리 (초안) ----------------
@@ -428,7 +540,7 @@ public class MainActivity extends Activity {
         if (query.isEmpty()) return true;
         StringBuilder nb = new StringBuilder();
         for (Task.Note n : t.notes) nb.append(' ').append(n.text);
-        String hay = (t.mgmt + " " + t.building + " " + t.phone + " " + t.raw + " " + t.result + nb).toLowerCase(Locale.ROOT);
+        String hay = (t.title + " " + t.mgmt + " " + t.building + " " + t.phone + " " + t.raw + " " + t.result + nb).toLowerCase(Locale.ROOT);
         if (hay.contains(query.toLowerCase(Locale.ROOT))) return true;
         String qd = query.replaceAll("\\D", "");
         return qd.length() >= 3 && t.phone.replaceAll("\\D", "").contains(qd);
@@ -436,17 +548,27 @@ public class MainActivity extends Activity {
 
     private void render() {
         if (listBox == null) return;
-        List<Task> todo = Store.pending(tasks), done = Store.done(tasks);
+        List<Task> sched = Store.pendingOf(tasks, false), todos = Store.pendingOf(tasks, true), done = Store.done(tasks);
         int urgent = 0, today = 0;
-        for (Task t : todo) if (t.urgent) urgent++;
+        for (Task t : sched) if (t.urgent) urgent++;
         for (Task t : done) if (isToday(t.doneAt)) today++;
-        stats.setText("대기 " + todo.size() + "건 · 긴급 " + urgent + "건 · 오늘 완료 " + today + "건");
-        tabTodo.setText("할 일 " + todo.size());
-        tabDone.setText("완료 목록 " + done.size());
-        tabTodo.setBackground(round(showDone ? PAPER : INK, showDone ? LINE : INK, 10));
-        tabTodo.setTextColor(showDone ? INK : ON_INK);
-        tabDone.setBackground(round(showDone ? INK : PAPER, showDone ? INK : LINE, 10));
-        tabDone.setTextColor(showDone ? ON_INK : INK);
+        stats.setText("일정 " + sched.size() + "건 (긴급 " + urgent + ") · 할 일 " + todos.size() + "건 · 오늘 완료 " + today + "건");
+        tabSched.setText("일정 " + sched.size());
+        tabTodo.setText("할 일 " + todos.size());
+        tabDone.setText("완료 " + done.size());
+        Button[] tb = {tabSched, tabTodo, tabDone};
+        for (int k = 0; k < 3; k++) {
+            boolean on = tab == k;
+            int bg = on ? (k == 1 ? VIOLET : INK) : PAPER;
+            tb[k].setBackground(round(bg, on ? bg : LINE, 10));
+            tb[k].setTextColor(on ? (k == 1 ? WHITE : ON_INK) : INK);
+        }
+        for (int k = 0; k < 3; k++) {
+            boolean on = doneFilter == k;
+            doneChips[k].setBackground(round(on ? TSOFT : PAPER, on ? TEAL : LINE, 99));
+            doneChips[k].setTextColor(on ? TEAL : MUTE);
+        }
+        setMode(todoMode);
 
         listBox.removeAllViews();
         Task detail = Store.find(tasks, detailId);
@@ -455,9 +577,10 @@ public class MainActivity extends Activity {
         backBtn.setVisibility(inDetail ? View.VISIBLE : View.GONE);
         inputBox.setVisibility(inDetail ? View.GONE : View.VISIBLE);
         tabsRow.setVisibility(inDetail ? View.GONE : View.VISIBLE);
+        doneFilterRow.setVisibility(!inDetail && tab == 2 ? View.VISIBLE : View.GONE);
         searchBox.setVisibility(inDetail ? View.GONE : View.VISIBLE);
         if (inDetail) {
-            listBox.addView(taskCard(detail, true), lp(-1, -2, 0, 0, 0, dp(12)));
+            listBox.addView(detail.isTodo() ? todoCard(detail, true) : taskCard(detail, true), lp(-1, -2, 0, 0, 0, dp(12)));
             if (pendingNote) {
                 pendingNote = false;
                 final Task dt = detail;
@@ -467,20 +590,30 @@ public class MainActivity extends Activity {
             return;
         }
 
-        if (!showDone) {
+        if (tab == 0) {
             int n = 0;
-            for (Task t : todo) {
+            for (Task t : sched) {
                 if (!match(t)) continue;
                 listBox.addView(taskCard(t, false), lp(-1, -2, 0, 0, 0, dp(12)));
                 n++;
             }
-            if (n == 0) listBox.addView(empty(query.isEmpty() ? "처리할 메모가 없어요.\n위에 메모를 붙여넣어 보세요." : "검색 결과가 없어요"));
+            if (n == 0) listBox.addView(empty(query.isEmpty() ? "처리할 일정 메모가 없어요.\n위에 메모를 붙여넣어 보세요." : "검색 결과가 없어요"));
+        } else if (tab == 1) {
+            int n = 0;
+            for (Task t : todos) {
+                if (!match(t)) continue;
+                listBox.addView(todoCard(t, false), lp(-1, -2, 0, 0, 0, dp(10)));
+                n++;
+            }
+            if (n == 0) listBox.addView(empty(query.isEmpty() ? "할 일이 없어요.\n위의 '할 일'에서 추가해 보세요." : "검색 결과가 없어요"));
         } else {
             String last = "";
             int n = 0;
             SimpleDateFormat df = new SimpleDateFormat("yyyy.MM.dd (E)", Locale.KOREA);
             for (Task t : done) {
                 if (!match(t)) continue;
+                if (doneFilter == 1 && t.isTodo()) continue;
+                if (doneFilter == 2 && !t.isTodo()) continue;
                 String k = df.format(new Date(t.doneAt));
                 if (!k.equals(last)) {
                     TextView h = tv(k, 13, MUTE, true);
@@ -488,11 +621,83 @@ public class MainActivity extends Activity {
                     listBox.addView(h);
                     last = k;
                 }
-                listBox.addView(taskCard(t, false), lp(-1, -2, 0, 0, 0, dp(12)));
+                listBox.addView(t.isTodo() ? todoCard(t, false) : taskCard(t, false), lp(-1, -2, 0, 0, 0, dp(12)));
                 n++;
             }
             if (n == 0) listBox.addView(empty(query.isEmpty() ? "완료한 항목이 여기에 쌓여요." : "검색 결과가 없어요"));
         }
+    }
+
+    /** 할 일 카드: 왼쪽 동그라미를 누르면 바로 완료. */
+    private View todoCard(Task t, boolean full) {
+        LinearLayout outer = hbox();
+        outer.setBackground(round(PAPER, LINE, 14));
+        View strip = new View(this);
+        int accent = t.done ? LINE : VIOLET;
+        strip.setBackground(round(accent, accent, 14));
+        outer.addView(strip, new LinearLayout.LayoutParams(dp(6), ViewGroup.LayoutParams.MATCH_PARENT));
+        LinearLayout c = vbox();
+        c.setPadding(dp(10), dp(10), dp(14), dp(10));
+        outer.addView(c, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+
+        LinearLayout top = hbox();
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        TextView check = tv(t.done ? "✓" : "○", 26, t.done ? WHITE : VIOLET, true);
+        check.setGravity(Gravity.CENTER);
+        if (t.done) check.setBackground(round(VIOLET, VIOLET, 99));
+        top.addView(check, new LinearLayout.LayoutParams(dp(44), dp(44)));
+        TextView title = tv(t.title, 17, t.done ? MUTE : INK, true);
+        if (t.done) title.setPaintFlags(title.getPaintFlags() | android.graphics.Paint.STRIKE_THRU_TEXT_FLAG);
+        title.setPadding(dp(8), 0, 0, 0);
+        title.setOnClickListener(v -> { if (!full) { detailId = t.id; render(); } });
+        top.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+        top.addView(tag("할 일", VSOFT, VIOLET));
+        c.addView(top);
+
+        TextView when = tv(t.done ? "✓ 완료  " + when(t.doneAt) : "추가  " + when(t.created), 13, t.done ? TEAL : MUTE, t.done);
+        when.setPadding(dp(52), 0, 0, 0);
+        c.addView(when);
+
+        LinearLayout notes = vbox();
+        notes.setPadding(dp(52), 0, 0, 0);
+        addNotes(notes, t, full);
+        c.addView(notes);
+
+        check.setOnClickListener(v -> {
+            if (t.done) {
+                t.done = false;
+                t.doneAt = 0;
+                save();
+                toast("할 일로 되돌렸어요");
+            } else {
+                t.done = true;
+                t.doneAt = System.currentTimeMillis();
+                save();
+                toast("완료! 완료 탭에서 되돌릴 수 있어요");
+            }
+        });
+
+        LinearLayout acts = hbox();
+        acts.setGravity(Gravity.END);
+        TextView memoB = smallAct("메모", VIOLET);
+        TextView edit = smallAct("수정", TEAL);
+        TextView del = smallAct("삭제", CLARET);
+        if (!t.done) acts.addView(memoB);
+        if (!t.done) acts.addView(edit);
+        acts.addView(del);
+        c.addView(acts, lp(-1, -2, 0, dp(2), 0, 0));
+        memoB.setOnClickListener(v -> noteDialog(t));
+        edit.setOnClickListener(v -> editTodoDialog(t));
+        del.setOnClickListener(v -> new AlertDialog.Builder(this)
+                .setMessage("'" + t.title + "' 할 일을 삭제할까요?")
+                .setPositiveButton("삭제", (d, w) -> {
+                    tasks.remove(t);
+                    save();
+                })
+                .setNegativeButton("취소", null)
+                .show());
+        outer.setTag(t.id);
+        return outer;
     }
 
     private View taskCard(Task t, boolean full) {
@@ -510,6 +715,7 @@ public class MainActivity extends Activity {
         top.setGravity(Gravity.CENTER_VERTICAL);
         TextView mg = tv(t.mgmt.isEmpty() ? "관리번호 미입력" : t.mgmt, t.mgmt.isEmpty() ? 18 : 24, t.mgmt.isEmpty() ? MUTE : INK, true);
         top.addView(mg, new LinearLayout.LayoutParams(0, -2, 1));
+        if (t.done) top.addView(tag("일정", TSOFT, TEAL));
         if (t.urgent) top.addView(tag("긴급", CLARET, WHITE));
         top.addView(tag(t.type, TSOFT, TEAL));
         c.addView(top);
@@ -544,48 +750,7 @@ public class MainActivity extends Activity {
         if (!t.note.isEmpty()) c.addView(meta("기타", t.note));
         c.addView(meta("접수", when(t.created)));
 
-        if (!t.notes.isEmpty()) {
-            TextView h = tv("메모", 13, MUTE, true);
-            h.setPadding(0, dp(8), 0, dp(2));
-            c.addView(h);
-            int shown = 0;
-            for (int k = t.notes.size() - 1; k >= 0; k--) {   // 최근 메모가 위로
-                if (!full && shown == 2) {
-                    TextView more = tv("… 이전 메모 " + (k + 1) + "개 더 보기", 13, TEAL, true);
-                    more.setPadding(0, dp(4), 0, 0);
-                    more.setOnClickListener(v -> { detailId = t.id; render(); });
-                    c.addView(more);
-                    break;
-                }
-                Task.Note n = t.notes.get(k);
-                int noteBg = SOFT == 0xFF3B2129 ? 0xFF2A2620 : 0xFFFFF6E0;
-                LinearLayout row = vbox();
-                row.setBackground(round(noteBg, noteBg, 6));
-                row.setPadding(dp(10), dp(6), dp(6), dp(4));
-                TextView nt = tv(Task.noteTime(n.t) + "  " + n.text, 15, INK, false);
-                row.addView(nt);
-                // 메모마다 수정 / 삭제
-                LinearLayout acts = hbox();
-                acts.setGravity(Gravity.END);
-                TextView ed = smallAct("수정", TEAL);
-                TextView rm = smallAct("삭제", CLARET);
-                acts.addView(ed);
-                acts.addView(rm);
-                row.addView(acts, lp(-1, -2, 0, 0, 0, 0));
-                ed.setOnClickListener(v -> editNoteDialog(t, n));
-                rm.setOnClickListener(v -> new AlertDialog.Builder(this)
-                        .setMessage("이 메모를 삭제할까요?\n\n" + n.text)
-                        .setPositiveButton("삭제", (d, w) -> {
-                            t.notes.remove(n);
-                            save();
-                            toast("메모를 삭제했어요");
-                        })
-                        .setNegativeButton("취소", null)
-                        .show());
-                c.addView(row, lp(-1, -2, 0, dp(4), 0, 0));
-                shown++;
-            }
-        }
+        addNotes(c, t, full);
 
         TextView raw = tv("원본: " + t.raw, full ? 16 : 13, full ? INK : MUTE, false);
         if (full) raw.setBackground(round(BG, LINE, 10));
@@ -663,7 +828,7 @@ public class MainActivity extends Activity {
         wrap.addView(e);
 
         new AlertDialog.Builder(this)
-                .setTitle((t.mgmt.isEmpty() ? t.building : t.mgmt) + " 메모")
+                .setTitle(t.label() + " 메모")
                 .setView(wrap)
                 .setPositiveButton("저장", (d, w) -> {
                     String text = e.getText().toString().trim();
@@ -680,6 +845,52 @@ public class MainActivity extends Activity {
                 .setNegativeButton("취소", null)
                 .show();
         e.requestFocus();
+    }
+
+    /** 남긴 메모 목록 (최근 것이 위), 각각 수정/삭제. */
+    private void addNotes(LinearLayout c, Task t, boolean full) {
+        if (!t.notes.isEmpty()) {
+            TextView h = tv("메모", 13, MUTE, true);
+            h.setPadding(0, dp(8), 0, dp(2));
+            c.addView(h);
+            int shown = 0;
+            for (int k = t.notes.size() - 1; k >= 0; k--) {   // 최근 메모가 위로
+                if (!full && shown == 2) {
+                    TextView more = tv("… 이전 메모 " + (k + 1) + "개 더 보기", 13, TEAL, true);
+                    more.setPadding(0, dp(4), 0, 0);
+                    more.setOnClickListener(v -> { detailId = t.id; render(); });
+                    c.addView(more);
+                    break;
+                }
+                Task.Note n = t.notes.get(k);
+                int noteBg = SOFT == 0xFF3B2129 ? 0xFF2A2620 : 0xFFFFF6E0;
+                LinearLayout row = vbox();
+                row.setBackground(round(noteBg, noteBg, 6));
+                row.setPadding(dp(10), dp(6), dp(6), dp(4));
+                TextView nt = tv(Task.noteTime(n.t) + "  " + n.text, 15, INK, false);
+                row.addView(nt);
+                // 메모마다 수정 / 삭제
+                LinearLayout acts = hbox();
+                acts.setGravity(Gravity.END);
+                TextView ed = smallAct("수정", TEAL);
+                TextView rm = smallAct("삭제", CLARET);
+                acts.addView(ed);
+                acts.addView(rm);
+                row.addView(acts, lp(-1, -2, 0, 0, 0, 0));
+                ed.setOnClickListener(v -> editNoteDialog(t, n));
+                rm.setOnClickListener(v -> new AlertDialog.Builder(this)
+                        .setMessage("이 메모를 삭제할까요?\n\n" + n.text)
+                        .setPositiveButton("삭제", (d, w) -> {
+                            t.notes.remove(n);
+                            save();
+                            toast("메모를 삭제했어요");
+                        })
+                        .setNegativeButton("취소", null)
+                        .show());
+                c.addView(row, lp(-1, -2, 0, dp(4), 0, 0));
+                shown++;
+            }
+        }
     }
 
     private TextView smallAct(String label, int color) {

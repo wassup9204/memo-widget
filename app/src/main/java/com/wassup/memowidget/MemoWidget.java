@@ -8,13 +8,16 @@ import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Build;
+import android.view.View;
 import android.widget.RemoteViews;
 
 import java.util.List;
 
-/** 홈 화면 위젯: 할 일 목록 + 건마다 전화/완료 버튼. */
+/** 홈 화면 위젯: [일정] [할 일] 탭 + 목록. 탭은 위젯마다 따로 기억. */
 public class MemoWidget extends AppWidgetProvider {
     static final String ACTION_REFRESH = "com.wassup.memowidget.REFRESH";
+    static final String ACTION_TAB = "com.wassup.memowidget.TAB";
+    static final String PREF = "widget_prefs";
 
     @Override
     public void onUpdate(Context c, AppWidgetManager m, int[] ids) {
@@ -25,9 +28,31 @@ public class MemoWidget extends AppWidgetProvider {
     @Override
     public void onReceive(Context c, Intent i) {
         super.onReceive(c, i);
-        // ↻ 버튼, 또는 앱이 업데이트된 직후 위젯을 다시 연결
-        if (ACTION_REFRESH.equals(i.getAction())
-                || Intent.ACTION_MY_PACKAGE_REPLACED.equals(i.getAction())) updateAll(c);
+        String a = i.getAction();
+        if (ACTION_TAB.equals(a)) {
+            int id = i.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID);
+            if (id == AppWidgetManager.INVALID_APPWIDGET_ID) return;
+            setTab(c, id, i.getIntExtra("tab", 0));
+            AppWidgetManager m = AppWidgetManager.getInstance(c);
+            m.updateAppWidget(id, build(c, id));
+            m.notifyAppWidgetViewDataChanged(new int[]{id}, R.id.list);
+        } else if (ACTION_REFRESH.equals(a) || Intent.ACTION_MY_PACKAGE_REPLACED.equals(a)) {
+            // ↻ 버튼, 또는 앱이 업데이트된 직후 위젯을 다시 연결
+            updateAll(c);
+        }
+    }
+
+    @Override
+    public void onDeleted(Context c, int[] ids) {
+        for (int id : ids) c.getSharedPreferences(PREF, Context.MODE_PRIVATE).edit().remove("tab_" + id).apply();
+    }
+
+    static int getTab(Context c, int id) {
+        return c.getSharedPreferences(PREF, Context.MODE_PRIVATE).getInt("tab_" + id, 0);
+    }
+
+    static void setTab(Context c, int id, int tab) {
+        c.getSharedPreferences(PREF, Context.MODE_PRIVATE).edit().putInt("tab_" + id, tab).commit();
     }
 
     public static void updateAll(Context c) {
@@ -40,12 +65,40 @@ public class MemoWidget extends AppWidgetProvider {
 
     static RemoteViews build(Context c, int widgetId) {
         RemoteViews rv = new RemoteViews(c.getPackageName(), R.layout.widget);
-        List<Task> p = Store.pending(Store.load(c));
+        int tab = getTab(c, widgetId);
+        List<Task> all = Store.load(c);
+        List<Task> sched = Store.pendingOf(all, false), todos = Store.pendingOf(all, true);
         int urgent = 0;
-        for (Task t : p) if (t.urgent) urgent++;
-        rv.setTextViewText(R.id.w_title, "할 일 " + p.size() + "건");
-        rv.setTextViewText(R.id.w_sub, urgent > 0 ? "긴급 " + urgent + "건" : "긴급 없음");
+        for (Task t : sched) if (t.urgent) urgent++;
 
+        // 탭 모양
+        rv.setTextViewText(R.id.w_tab_s, "일정 " + sched.size());
+        rv.setTextViewText(R.id.w_tab_t, "할 일 " + todos.size());
+        rv.setInt(R.id.w_tab_s, "setBackgroundResource", tab == 0 ? R.drawable.w_tab_on : R.drawable.w_tab_off);
+        rv.setTextColor(R.id.w_tab_s, tab == 0 ? 0xFF1A1A1A : 0xFFFFFFFF);
+        rv.setInt(R.id.w_tab_t, "setBackgroundResource", tab == 1 ? R.drawable.w_tab_on_todo : R.drawable.w_tab_off);
+        rv.setTextColor(R.id.w_tab_t, tab == 1 ? 0xFF1A1A1A : 0xFFFFFFFF);
+
+        if (tab == 0 && urgent > 0) {
+            rv.setViewVisibility(R.id.w_sub, View.VISIBLE);
+            rv.setTextViewText(R.id.w_sub, "긴급 " + urgent + "건");
+        } else {
+            rv.setViewVisibility(R.id.w_sub, View.GONE);
+        }
+        rv.setTextViewText(R.id.empty, tab == 0 ? "처리할 일정 메모가 없어요" : "할 일이 없어요");
+
+        // 탭 누르기
+        for (int k = 0; k < 2; k++) {
+            Intent ti = new Intent(c, MemoWidget.class).setAction(ACTION_TAB)
+                    .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
+                    .putExtra("tab", k)
+                    .setData(Uri.parse("memowidget://tab/" + widgetId + "/" + k));
+            PendingIntent pi = PendingIntent.getBroadcast(c, widgetId * 10 + k, ti,
+                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+            rv.setOnClickPendingIntent(k == 0 ? R.id.w_tab_s : R.id.w_tab_t, pi);
+        }
+
+        // 목록
         Intent svc = new Intent(c, WidgetService.class);
         svc.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId);
         svc.setData(Uri.parse(svc.toUri(Intent.URI_INTENT_SCHEME)));
@@ -58,14 +111,14 @@ public class MemoWidget extends AppWidgetProvider {
                 PendingIntent.FLAG_UPDATE_CURRENT | mutable);
         rv.setPendingIntentTemplate(R.id.list, tpl);
 
-        // + 버튼과 제목을 누를 때만 메모 입력 화면으로
+        // + : 지금 탭에 맞는 입력칸으로
         Intent openI = new Intent(c, MainActivity.class)
                 .putExtra("compose", true)
+                .putExtra("todo", tab == 1)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-        PendingIntent open = PendingIntent.getActivity(c, 2, openI,
+        PendingIntent open = PendingIntent.getActivity(c, 100 + tab, openI,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         rv.setOnClickPendingIntent(R.id.w_add, open);
-        rv.setOnClickPendingIntent(R.id.w_head, open);
         rv.setOnClickPendingIntent(R.id.empty, open);
 
         Intent r = new Intent(c, MemoWidget.class).setAction(ACTION_REFRESH);

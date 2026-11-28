@@ -30,7 +30,7 @@ public class WidgetActionActivity extends Activity {
                     t.doneAt = System.currentTimeMillis();
                     if (t.result.isEmpty()) t.result = "위젯에서 완료";
                     Store.save(this, all);
-                    String label = t.mgmt.isEmpty() ? t.building : t.mgmt;
+                    String label = t.label();
                     Toast.makeText(this, "완료 처리: " + label + " (앱의 완료 목록에서 되돌릴 수 있어요)",
                             Toast.LENGTH_SHORT).show();
                     break;

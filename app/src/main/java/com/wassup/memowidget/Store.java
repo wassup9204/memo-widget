@@ -31,10 +31,15 @@ public class Store {
         MemoWidget.updateAll(c);
     }
 
-    /** 할 일: 긴급 먼저, 그다음 접수 순. */
+    /** 일정: 긴급 먼저, 그다음 접수 순. */
     public static List<Task> pending(List<Task> all) {
+        return pendingOf(all, false);
+    }
+
+    /** todo=false → 일정 메모, todo=true → 할 일 (추가한 순서대로). */
+    public static List<Task> pendingOf(List<Task> all, boolean todo) {
         List<Task> out = new ArrayList<>();
-        for (Task t : all) if (!t.done) out.add(t);
+        for (Task t : all) if (!t.done && t.isTodo() == todo) out.add(t);
         out.sort((a, b) -> {
             if (a.urgent != b.urgent) return a.urgent ? -1 : 1;
             return Long.compare(a.created, b.created);
