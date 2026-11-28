@@ -44,8 +44,24 @@ import java.util.function.Consumer;
 
 /** 메모 붙여넣기 → 정리 → 할 일 / 완료 목록. 화면은 코드로 그림. */
 public class MainActivity extends Activity {
-    static final int BG = 0xFFFBEFEA, PAPER = 0xFFFFFFFF, INK = 0xFF1A1817, MUTE = 0xFF6E625C,
-            LINE = 0xFFECD8CF, TEAL = 0xFF0D7680, CLARET = 0xFF990F3D, TSOFT = 0xFFDFF0F0, SOFT = 0xFFFFE3DC;
+    // 색: 휴대폰 다크 모드 설정에 따라 onCreate에서 정함
+    int BG, PAPER, INK, MUTE, LINE, TEAL, CLARET, TSOFT, SOFT, HINT, ON_INK;
+    static final int WHITE = 0xFFFFFFFF;
+
+    private void initColors() {
+        boolean dark = (getResources().getConfiguration().uiMode
+                & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
+                == android.content.res.Configuration.UI_MODE_NIGHT_YES;
+        if (dark) {
+            BG = 0xFF121214; PAPER = 0xFF1F1F22; INK = 0xFFF2EEEC; MUTE = 0xFFA39C9A; LINE = 0xFF35353B;
+            TEAL = 0xFF2A9BA5; CLARET = 0xFFD63D68; TSOFT = 0xFF16333A; SOFT = 0xFF3B2129;
+            HINT = 0xFF6F6A6A; ON_INK = 0xFF121214;
+        } else {
+            BG = 0xFFFBEFEA; PAPER = 0xFFFFFFFF; INK = 0xFF1A1817; MUTE = 0xFF6E625C; LINE = 0xFFECD8CF;
+            TEAL = 0xFF0D7680; CLARET = 0xFF990F3D; TSOFT = 0xFFDFF0F0; SOFT = 0xFFFFE3DC;
+            HINT = 0xFFA89D97; ON_INK = 0xFFFFFFFF;
+        }
+    }
 
     private List<Task> tasks = new ArrayList<>();
     private final List<Task> drafts = new ArrayList<>();
@@ -68,9 +84,11 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        initColors();
         Window w = getWindow();
         w.setStatusBarColor(BG);
-        w.getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
+        w.setNavigationBarColor(BG);
+        if (INK != 0xFFF2EEEC) w.getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
         buildUi();
         tasks = Store.load(this);
         handleIntent(getIntent());
@@ -201,7 +219,7 @@ public class MainActivity extends Activity {
         updateBar.setPadding(dp(14), dp(10), dp(10), dp(10));
         updateText = tv("", 15, INK, true);
         updateBar.addView(updateText, new LinearLayout.LayoutParams(0, -2, 1));
-        updateBtn = btn("업데이트", CLARET, 0xFFFFFFFF);
+        updateBtn = btn("업데이트", CLARET, WHITE);
         updateBtn.setOnClickListener(v -> startUpdate());
         updateBar.addView(updateBtn, lp(-2, -2, dp(8), 0, 0, 0));
         updateBar.setVisibility(View.GONE);
@@ -223,7 +241,7 @@ public class MainActivity extends Activity {
 
         LinearLayout row = hbox();
         Button paste = btn("붙여넣기", PAPER, INK);
-        Button parse = btn("정리하기", TEAL, 0xFFFFFFFF);
+        Button parse = btn("정리하기", TEAL, WHITE);
         Button clear = btn("지우기", PAPER, INK);
         row.addView(paste, weight(0));
         row.addView(parse, weight(dp(6)));
@@ -256,7 +274,7 @@ public class MainActivity extends Activity {
         });
 
         LinearLayout tabs = hbox();
-        tabTodo = btn("할 일", INK, 0xFFFFFFFF);
+        tabTodo = btn("할 일", INK, ON_INK);
         tabDone = btn("완료 목록", PAPER, INK);
         tabs.addView(tabTodo, weight(0));
         tabs.addView(tabDone, weight(dp(6)));
@@ -299,7 +317,7 @@ public class MainActivity extends Activity {
         draftBox.removeAllViews();
         for (int i = 0; i < drafts.size(); i++) draftBox.addView(draftCard(drafts.get(i)), lp(-1, -2, 0, dp(12), 0, 0));
         if (drafts.size() > 1 && editId == null) {
-            Button all = btn(drafts.size() + "건 모두 추가", TEAL, 0xFFFFFFFF);
+            Button all = btn(drafts.size() + "건 모두 추가", TEAL, WHITE);
             all.setOnClickListener(v -> {
                 int n = drafts.size();
                 for (Task d : drafts) addTask(d);
@@ -352,7 +370,7 @@ public class MainActivity extends Activity {
         c.addView(cb, lp(-1, dp(48), 0, dp(4), 0, 0));
 
         LinearLayout row = hbox();
-        Button add = btn(editId != null ? "수정 저장" : "할 일에 추가", TEAL, 0xFFFFFFFF);
+        Button add = btn(editId != null ? "수정 저장" : "할 일에 추가", TEAL, WHITE);
         Button drop = btn("빼기", PAPER, INK);
         row.addView(add, weight(0));
         row.addView(drop, weight(dp(6)));
@@ -420,9 +438,9 @@ public class MainActivity extends Activity {
         tabTodo.setText("할 일 " + todo.size());
         tabDone.setText("완료 목록 " + done.size());
         tabTodo.setBackground(round(showDone ? PAPER : INK, showDone ? LINE : INK, 10));
-        tabTodo.setTextColor(showDone ? INK : 0xFFFFFFFF);
+        tabTodo.setTextColor(showDone ? INK : ON_INK);
         tabDone.setBackground(round(showDone ? INK : PAPER, showDone ? INK : LINE, 10));
-        tabDone.setTextColor(showDone ? 0xFFFFFFFF : INK);
+        tabDone.setTextColor(showDone ? ON_INK : INK);
 
         listBox.removeAllViews();
         Task detail = Store.find(tasks, detailId);
@@ -481,7 +499,7 @@ public class MainActivity extends Activity {
         top.setGravity(Gravity.CENTER_VERTICAL);
         TextView mg = tv(t.mgmt.isEmpty() ? "관리번호 미입력" : t.mgmt, t.mgmt.isEmpty() ? 18 : 24, t.mgmt.isEmpty() ? MUTE : INK, true);
         top.addView(mg, new LinearLayout.LayoutParams(0, -2, 1));
-        if (t.urgent) top.addView(tag("긴급", CLARET, 0xFFFFFFFF));
+        if (t.urgent) top.addView(tag("긴급", CLARET, WHITE));
         top.addView(tag(t.type, TSOFT, TEAL));
         c.addView(top);
         if (t.done) {
@@ -526,7 +544,7 @@ public class MainActivity extends Activity {
 
         if (!t.done) {
             LinearLayout r1 = hbox();
-            Button done = btn("수정 완료", TEAL, 0xFFFFFFFF);
+            Button done = btn("수정 완료", TEAL, WHITE);
             Button call = btn("전화", PAPER, INK);
             r1.addView(done, weight(0));
             if (!t.phone.isEmpty()) r1.addView(call, weight(dp(6)));
@@ -655,7 +673,7 @@ public class MainActivity extends Activity {
         e.setHint(hint);
         e.setTextSize(16);
         e.setTextColor(INK);
-        e.setHintTextColor(0xFFA89D97);
+        e.setHintTextColor(HINT);
         e.setBackground(round(PAPER, LINE, 10));
         e.setPadding(dp(12), dp(10), dp(12), dp(10));
         return e;
