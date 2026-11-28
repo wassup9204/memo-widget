@@ -119,7 +119,18 @@ public class MemoWidget extends AppWidgetProvider {
         PendingIntent open = PendingIntent.getActivity(c, 100 + tab, openI,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         rv.setOnClickPendingIntent(R.id.w_add, open);
-        rv.setOnClickPendingIntent(R.id.empty, open);
+
+        // 빈칸(배경·목록 아래·탭 옆)을 누르면 앱의 지금 탭 목록으로
+        Intent homeI = new Intent(c, MainActivity.class)
+                .putExtra("tab", tab)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        PendingIntent home = PendingIntent.getActivity(c, 200 + tab, homeI,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        rv.setOnClickPendingIntent(R.id.w_root, home);
+        rv.setOnClickPendingIntent(R.id.w_space, home);
+        rv.setOnClickPendingIntent(R.id.w_body, home);
+        rv.setOnClickPendingIntent(R.id.w_sub, home);
+        rv.setOnClickPendingIntent(R.id.empty, home);
 
         Intent r = new Intent(c, MemoWidget.class).setAction(ACTION_REFRESH);
         rv.setOnClickPendingIntent(R.id.w_refresh, PendingIntent.getBroadcast(c, 3, r,

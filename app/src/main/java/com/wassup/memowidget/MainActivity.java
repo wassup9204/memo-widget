@@ -190,6 +190,12 @@ public class MainActivity extends Activity {
             detailId = f;          // 위젯에서 메모를 누름 → 그 메모 화면
             pendingNote = i.getBooleanExtra("addNote", false); // 위젯의 '메모' 버튼
             i.removeExtra("addNote");
+        } else if (i.hasExtra("tab")) {
+            detailId = null;       // 위젯의 빈칸 → 앱 목록 (위젯에서 보던 탭)
+            tab = i.getIntExtra("tab", 0);
+            setMode(tab == 1);
+            i.removeExtra("tab");
+            scroll.post(() -> scroll.scrollTo(0, 0));
         } else if (i.getBooleanExtra("compose", false)) {
             detailId = null;       // 위젯의 + → 입력칸 (탭에 따라 일정/할 일)
             boolean todo = i.getBooleanExtra("todo", false);
