@@ -544,7 +544,7 @@ public class MainActivity extends Activity {
 
         if (!t.done) {
             LinearLayout r1 = hbox();
-            Button done = btn("수정 완료", TEAL, WHITE);
+            Button done = btn("완료", TEAL, WHITE);
             Button call = btn("전화", PAPER, INK);
             r1.addView(done, weight(0));
             if (!t.phone.isEmpty()) r1.addView(call, weight(dp(6)));
@@ -554,7 +554,7 @@ public class MainActivity extends Activity {
         }
         LinearLayout r2 = hbox();
         Button copy = btn("번호 복사", PAPER, INK);
-        Button second = btn(t.done ? "되돌리기" : "고치기", PAPER, INK);
+        Button second = btn(t.done ? "되돌리기" : "수정", PAPER, INK);
         Button del = btn("삭제", PAPER, CLARET);
         r2.addView(copy, weight(0));
         r2.addView(second, weight(dp(6)));
