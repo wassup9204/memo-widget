@@ -484,6 +484,13 @@ public class MainActivity extends Activity {
         if (t.urgent) top.addView(tag("긴급", CLARET, 0xFFFFFFFF));
         top.addView(tag(t.type, TSOFT, TEAL));
         c.addView(top);
+        if (t.done) {
+            // 완료 시간을 카드 맨 위에 크게
+            TextView dt = tv("✓ 완료  " + when(t.doneAt), 15, TEAL, true);
+            dt.setBackground(round(TSOFT, TSOFT, 8));
+            dt.setPadding(dp(10), dp(4), dp(10), dp(4));
+            c.addView(dt, lp(-2, -2, 0, dp(6), 0, dp(2)));
+        }
         if (!t.kind.isEmpty()) {
             TextView k = tv(t.kind, 13, MUTE, false);
             c.addView(k);
@@ -503,7 +510,6 @@ public class MainActivity extends Activity {
 
         if (t.done) {
             if (!t.result.isEmpty()) c.addView(meta("처리 내용", t.result));
-            c.addView(meta("완료", when(t.doneAt)));
         }
         if (!t.wish.isEmpty()) c.addView(meta("희망 일정", t.wish));
         if (!t.note.isEmpty()) c.addView(meta("기타", t.note));
