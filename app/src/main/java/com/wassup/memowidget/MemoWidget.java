@@ -69,7 +69,7 @@ public class MemoWidget extends AppWidgetProvider {
         List<Task> all = Store.load(c);
         List<Task> sched = Store.pendingOf(all, false), todos = Store.pendingOf(all, true);
         int urgent = 0;
-        for (Task t : sched) if (t.urgent) urgent++;
+        for (Task t : (tab == 1 ? todos : sched)) if (t.urgent) urgent++;
 
         // 탭 모양
         rv.setTextViewText(R.id.w_tab_s, "일정 " + sched.size());
@@ -79,7 +79,7 @@ public class MemoWidget extends AppWidgetProvider {
         rv.setInt(R.id.w_tab_t, "setBackgroundResource", tab == 1 ? R.drawable.w_tab_on_todo : R.drawable.w_tab_off);
         rv.setTextColor(R.id.w_tab_t, tab == 1 ? 0xFF1A1A1A : 0xFFFFFFFF);
 
-        if (tab == 0 && urgent > 0) {
+        if (urgent > 0) {
             rv.setViewVisibility(R.id.w_sub, View.VISIBLE);
             rv.setTextViewText(R.id.w_sub, "긴급 " + urgent + "건");
         } else {

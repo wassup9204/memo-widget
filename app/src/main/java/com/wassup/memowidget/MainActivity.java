@@ -81,6 +81,7 @@ public class MainActivity extends Activity {
     private Button[] doneChips = new Button[3];
     private LinearLayout memoPane, todoPane, doneFilterRow;
     private EditText todoInput;
+    private CheckBox todoUrgent;
     private View inputBox, tabsRow, searchBox;
     private LinearLayout updateBar;
     private TextView updateText, versionText;
@@ -275,6 +276,11 @@ public class MainActivity extends Activity {
         Button tadd = btn("추가", VIOLET, WHITE);
         trow.addView(tadd, lp(-2, -2, dp(6), 0, 0, 0));
         todoPane.addView(trow);
+        todoUrgent = new CheckBox(this);
+        todoUrgent.setText("긴급 (맨 위에 표시)");
+        todoUrgent.setTextSize(15);
+        todoUrgent.setTextColor(INK);
+        todoPane.addView(todoUrgent, lp(-2, dp(44), 0, dp(4), 0, 0));
         TextView th = tv("적고 추가를 누르면 '할 일' 탭에 쌓여요. 키보드의 완료 버튼으로도 추가돼요.", 13, MUTE, false);
         th.setPadding(0, dp(8), 0, 0);
         todoPane.addView(th);
@@ -392,9 +398,11 @@ public class MainActivity extends Activity {
         t.cat = "todo";
         t.title = s;
         t.type = "할 일";
+        t.urgent = todoUrgent.isChecked();
         t.created = System.currentTimeMillis();
         tasks.add(t);
         todoInput.setText("");
+        todoUrgent.setChecked(false);
         tab = 1;
         save();
         toast("할 일에 추가했어요");
@@ -406,6 +414,12 @@ public class MainActivity extends Activity {
         EditText e = input(t.title, "");
         e.setSelection(e.getText().length());
         wrap.addView(e);
+        CheckBox ub = new CheckBox(this);
+        ub.setText("긴급 (맨 위에 표시)");
+        ub.setTextSize(15);
+        ub.setTextColor(INK);
+        ub.setChecked(t.urgent);
+        wrap.addView(ub, lp(-2, dp(44), 0, dp(6), 0, 0));
         new AlertDialog.Builder(this)
                 .setTitle("할 일 수정")
                 .setView(wrap)
@@ -413,6 +427,7 @@ public class MainActivity extends Activity {
                     String s2 = e.getText().toString().trim();
                     if (s2.isEmpty()) return;
                     t.title = s2;
+                    t.urgent = ub.isChecked();
                     save();
                     toast("수정했어요");
                 })
@@ -481,7 +496,7 @@ public class MainActivity extends Activity {
         field(c, "기타사항", d.note, s -> d.note = s);
 
         CheckBox cb = new CheckBox(this);
-        cb.setText("긴급 (유효기간 초과 등)");
+        cb.setText("긴급 (유효기간 초과 등 · 맨 위에 표시)");
         cb.setTextSize(15);
         cb.setTextColor(INK);
         cb.setChecked(d.urgent);
@@ -639,7 +654,7 @@ public class MainActivity extends Activity {
         LinearLayout outer = hbox();
         outer.setBackground(round(PAPER, LINE, 14));
         View strip = new View(this);
-        int accent = t.done ? LINE : VIOLET;
+        int accent = t.done ? LINE : (t.urgent ? CLARET : VIOLET);
         strip.setBackground(round(accent, accent, 14));
         outer.addView(strip, new LinearLayout.LayoutParams(dp(6), ViewGroup.LayoutParams.MATCH_PARENT));
         LinearLayout c = vbox();
@@ -657,6 +672,7 @@ public class MainActivity extends Activity {
         title.setPadding(dp(8), 0, 0, 0);
         title.setOnClickListener(v -> { if (!full) { detailId = t.id; render(); } });
         top.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+        if (t.urgent) top.addView(tag("긴급", CLARET, WHITE));
         top.addView(tag("할 일", VSOFT, VIOLET));
         c.addView(top);
 

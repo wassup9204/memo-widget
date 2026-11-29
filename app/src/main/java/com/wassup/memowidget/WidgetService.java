@@ -81,6 +81,8 @@ public class WidgetService extends RemoteViewsService {
         private RemoteViews todoView(Task t) {
             RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget_todo_item);
             v.setTextViewText(R.id.t_title, t.title);
+            v.setViewVisibility(R.id.t_tag, t.urgent ? View.VISIBLE : View.GONE);
+            v.setTextColor(R.id.t_check, t.urgent ? 0xFFFF6B93 : 0xFF9D8CFF);
             Task.Note last = t.lastNote();
             if (last != null) {
                 v.setViewVisibility(R.id.t_log, View.VISIBLE);
