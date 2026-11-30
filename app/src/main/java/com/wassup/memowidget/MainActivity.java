@@ -92,9 +92,18 @@ public class MainActivity extends Activity {
     private boolean installing = false;
     private boolean pendingNote = false;
 
+    private boolean crashMode = false;
+
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        // 지난번에 꺼졌으면, 화면을 그리기 전에 원인부터 보여줌 (화면 그리기에서 꺼지는 경우에도 볼 수 있게)
+        String crash = getSharedPreferences(App.PREF, Context.MODE_PRIVATE).getString("last", null);
+        if (crash != null) {
+            crashMode = true;
+            showCrashScreen(crash);
+            return;
+        }
         initColors();
         Window w = getWindow();
         w.setStatusBarColor(BG);
@@ -104,43 +113,60 @@ public class MainActivity extends Activity {
         tasks = Store.load(this);
         handleIntent(getIntent());
         render();
-        showCrashIfAny();
     }
 
-    /** 지난번에 앱이 갑자기 꺼졌으면 원인을 보여주고 복사할 수 있게. */
-    private void showCrashIfAny() {
-        android.content.SharedPreferences cp = getSharedPreferences(App.PREF, Context.MODE_PRIVATE);
-        final String text = cp.getString("last", null);
-        if (text == null) return;
-        cp.edit().remove("last").commit();
-        TextView msg = tv(text.length() > 1200 ? text.substring(0, 1200) + "…" : text, 11, MUTE, false);
-        msg.setPadding(dp(20), dp(8), dp(20), 0);
-        msg.setTextIsSelectable(true);
+    private void showCrashScreen(String text) {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(40, 80, 40, 40);
+        TextView h = new TextView(this);
+        h.setText("앱이 꺼진 원인을 기록했어요\n아래 '복사하기'를 눌러 Claude에게 보내 주세요.");
+        h.setTextSize(18);
+        box.addView(h);
+        LinearLayout row = new LinearLayout(this);
+        Button copy = new Button(this);
+        copy.setText("복사하기");
+        Button go = new Button(this);
+        go.setText("기록 지우고 앱 열기");
+        row.addView(copy);
+        row.addView(go);
+        box.addView(row);
+        TextView t = new TextView(this);
+        t.setText(text);
+        t.setTextSize(11);
+        t.setTextIsSelectable(true);
         ScrollView sv = new ScrollView(this);
-        sv.addView(msg);
-        new AlertDialog.Builder(this)
-                .setTitle("앱이 꺼진 원인을 기록했어요")
-                .setView(sv)
-                .setPositiveButton("복사하기", (d, w) -> {
-                    ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
-                    cm.setPrimaryClip(ClipData.newPlainText("오류 기록", text));
-                    toast("복사했어요. Claude에게 붙여넣어 보내 주세요");
-                })
-                .setNegativeButton("닫기", null)
-                .show();
+        sv.addView(t);
+        box.addView(sv);
+        setContentView(box);
+        copy.setOnClickListener(v -> {
+            ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+            cm.setPrimaryClip(ClipData.newPlainText("오류 기록", text));
+            Toast.makeText(this, "복사했어요. Claude에게 붙여넣어 보내 주세요", Toast.LENGTH_LONG).show();
+        });
+        go.setOnClickListener(v -> {
+            getSharedPreferences(App.PREF, Context.MODE_PRIVATE).edit().remove("last").commit();
+            recreate();
+        });
     }
+
 
     @Override
     protected void onResume() {
         super.onResume();
+        if (crashMode) return;
         tasks = Store.load(this); // 위젯에서 완료한 것 반영
         render();
         MemoWidget.updateAll(this); // 앱을 열 때마다 위젯도 다시 연결·갱신
         // 다른 기기(PC)에서 바뀐 내용 받아오기
         Sync.listener = () -> { tasks = Store.load(this); render(); renderSync(); };
-        if (Sync.loggedIn(this)) {
-            Sync.schedule(this);
-            Sync.syncAsync(this);
+        try {
+            if (Sync.loggedIn(this)) {
+                Sync.schedule(this);
+                Sync.syncAsync(this);
+            }
+        } catch (Throwable e) {
+            toast("동기화 예약 실패: " + e.getMessage());
         }
         renderSync();
         if (System.currentTimeMillis() - lastCheck > 10 * 60 * 1000) checkUpdate(false);
@@ -306,6 +332,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onNewIntent(Intent i) {
         super.onNewIntent(i);
+        if (crashMode) return;
         setIntent(i);
         handleIntent(i);
         render();
@@ -349,6 +376,7 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
+        if (crashMode) { super.onBackPressed(); return; }
         if (detailId != null) {
             detailId = null;
             render();
