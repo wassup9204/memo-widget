@@ -45,9 +45,9 @@ public class MemoWidget extends AppWidgetProvider {
                 new Thread(() -> {
                     try {
                         Sync.syncNow(app);
-                    } catch (Exception ignored) {
+                        updateAll(app);
+                    } catch (Throwable ignored) {
                     }
-                    updateAll(app);
                     pr.finish();
                 }).start();
             }

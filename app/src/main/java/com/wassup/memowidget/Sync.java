@@ -132,7 +132,7 @@ public class Sync {
             while (true) {
                 try {
                     changed |= syncNow(c);
-                } catch (Exception ignored) {
+                } catch (Throwable ignored) {
                 }
                 synchronized (Sync.class) {
                     if (!again) {
@@ -143,9 +143,15 @@ public class Sync {
                 }
             }
             if (changed) {
-                MemoWidget.updateAll(c);
+                try {
+                    MemoWidget.updateAll(c);
+                } catch (Throwable ignored) {
+                }
                 MAIN.post(() -> {
-                    if (listener != null) listener.run();
+                    try {
+                        if (listener != null) listener.run();
+                    } catch (Throwable ignored) {
+                    }
                 });
             }
         }).start();

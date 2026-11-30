@@ -104,6 +104,30 @@ public class MainActivity extends Activity {
         tasks = Store.load(this);
         handleIntent(getIntent());
         render();
+        showCrashIfAny();
+    }
+
+    /** 지난번에 앱이 갑자기 꺼졌으면 원인을 보여주고 복사할 수 있게. */
+    private void showCrashIfAny() {
+        android.content.SharedPreferences cp = getSharedPreferences(App.PREF, Context.MODE_PRIVATE);
+        final String text = cp.getString("last", null);
+        if (text == null) return;
+        cp.edit().remove("last").commit();
+        TextView msg = tv(text.length() > 1200 ? text.substring(0, 1200) + "…" : text, 11, MUTE, false);
+        msg.setPadding(dp(20), dp(8), dp(20), 0);
+        msg.setTextIsSelectable(true);
+        ScrollView sv = new ScrollView(this);
+        sv.addView(msg);
+        new AlertDialog.Builder(this)
+                .setTitle("앱이 꺼진 원인을 기록했어요")
+                .setView(sv)
+                .setPositiveButton("복사하기", (d, w) -> {
+                    ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+                    cm.setPrimaryClip(ClipData.newPlainText("오류 기록", text));
+                    toast("복사했어요. Claude에게 붙여넣어 보내 주세요");
+                })
+                .setNegativeButton("닫기", null)
+                .show();
     }
 
     @Override

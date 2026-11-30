@@ -12,7 +12,7 @@ public class SyncJob extends JobService {
         new Thread(() -> {
             try {
                 if (Sync.syncNow(getApplicationContext())) MemoWidget.updateAll(getApplicationContext());
-            } catch (Exception ignored) {
+            } catch (Throwable ignored) {
             }
             jobFinished(p, false);
         }).start();
