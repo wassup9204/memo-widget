@@ -106,8 +106,11 @@ public class MemoWidget extends AppWidgetProvider {
         rv.setEmptyView(R.id.list, R.id.empty);
 
         int mutable = Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0;
-        PendingIntent tpl = PendingIntent.getActivity(c, 1,
-                new Intent(c, WidgetActionActivity.class),
+        // 버튼마다 항상 새로 처리되도록 (예전 작업 화면을 다시 꺼내지 않게)
+        Intent act = new Intent(c, WidgetActionActivity.class)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_MULTIPLE_TASK
+                        | Intent.FLAG_ACTIVITY_NO_ANIMATION);
+        PendingIntent tpl = PendingIntent.getActivity(c, 1, act,
                 PendingIntent.FLAG_UPDATE_CURRENT | mutable);
         rv.setPendingIntentTemplate(R.id.list, tpl);
 

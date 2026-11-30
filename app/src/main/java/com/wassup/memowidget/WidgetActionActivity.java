@@ -22,7 +22,9 @@ public class WidgetActionActivity extends Activity {
             switch (act) {
                 case "call": {
                     String d = t.firstPhoneDigits();
-                    if (!d.isEmpty()) startActivity(new Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + d)));
+                    // 전화 화면은 따로 띄워야, 다음에 위젯 버튼을 눌렀을 때 이 전화 화면이 다시 뜨지 않음
+                    if (!d.isEmpty()) startActivity(new Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + d))
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
                     break;
                 }
                 case "done": {
@@ -42,7 +44,7 @@ public class WidgetActionActivity extends Activity {
                             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP));
             }
         }
-        finish();
+        finishAndRemoveTask();
         overridePendingTransition(0, 0);
     }
 }
