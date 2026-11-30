@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>일정 메모</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 108 108'%3E%3Crect width='108' height='108' rx='24' fill='%23990F3D'/%3E%3Crect x='33' y='30' width='42' height='48' rx='5' fill='white'/%3E%3Cpath d='M40 46l4 4 8-8' stroke='%23990F3D' stroke-width='4' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
+<style>
+/* 휴대폰 앱과 같은 색·구성. 넓은 창: 입력 | 일정 | 할 일 3단, 중간: 2단, 좁은 창: 휴대폰처럼 1단 */
+:root{color-scheme:light dark;
+ --bg:#FBEFEA;--paper:#fff;--ink:#1A1817;--mute:#6E625C;--line:#ECD8CF;--teal:#0D7680;--claret:#990F3D;--tsoft:#DFF0F0;--soft:#FFE3DC;--violet:#5B45B0;--vsoft:#EDE8FF;--note:#FFF6E0;--onink:#fff}
+@media (prefers-color-scheme:dark){:root{
+ --bg:#121214;--paper:#1F1F22;--ink:#F2EEEC;--mute:#A39C9A;--line:#35353B;--teal:#2A9BA5;--claret:#D63D68;--tsoft:#16333A;--soft:#3B2129;--violet:#9D8CFF;--vsoft:#26223D;--note:#2A2620;--onink:#121214}}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Noto Sans KR","Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif}
+button,input,textarea,select{font:inherit;color:inherit}
+button{cursor:pointer;border:1px solid var(--line);background:var(--paper);border-radius:10px;min-height:42px;padding:0 14px;font-weight:700;font-size:15px}
+button.pri{background:var(--teal);border-color:var(--teal);color:#fff}
+button.vio{background:var(--violet);border-color:var(--violet);color:#fff}
+button.red{background:var(--claret);border-color:var(--claret);color:#fff}
+button.on{background:var(--ink);border-color:var(--ink);color:var(--onink)}
+button.on.vio{background:var(--violet);border-color:var(--violet);color:#fff}
+button.sm{min-height:34px;padding:0 10px;font-size:14px}
+button.link{border:0;background:none;min-height:32px;padding:0 8px;font-size:14px}
+input[type=text],input[type=email],input[type=password],input[type=search],textarea,select{width:100%;background:var(--paper);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:16px}
+textarea{resize:vertical;min-height:90px}
+:focus-visible{outline:3px solid var(--teal);outline-offset:2px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.row>.grow{flex:1}
+.muted{color:var(--mute);font-size:13px}
+.card{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:14px}
+
+/* 머리 */
+header{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;padding:14px 18px;border-bottom:1px solid var(--line);background:var(--paper)}
+header h1{margin:0;font-size:22px;font-weight:900}
+header .stats{color:var(--mute);font-size:14px}
+header .acct{margin-left:auto;display:flex;gap:8px;align-items:center;font-size:13px;color:var(--mute)}
+
+/* 배치 */
+#app{display:grid;gap:16px;padding:16px}
+body.wide #app{grid-template-columns:minmax(320px,380px) minmax(0,1fr);height:calc(100vh - 64px)}
+body.wide #app>section{overflow:auto;padding-right:4px}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:start}
+body.mid #app{grid-template-columns:minmax(300px,360px) minmax(0,1fr)}
+body.narrow #app{grid-template-columns:minmax(0,1fr);max-width:640px;margin:0 auto;padding:12px}
+.colhead{display:flex;align-items:center;gap:8px;position:sticky;top:0;background:var(--bg);padding:2px 0 10px;z-index:1}
+.colhead h2{margin:0;font-size:18px}
+.colhead .cnt{color:var(--mute);font-size:14px}
+
+/* 입력 */
+.modes{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:10px}
+.draft{border:2px dashed var(--teal);background:var(--tsoft);border-radius:14px;padding:12px;margin-top:12px}
+.draft.u{border-color:var(--claret);background:var(--soft)}
+.draft .raw{font-size:13px;color:var(--mute);margin:0 0 8px;overflow-wrap:anywhere}
+.fields{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.fields label{font-size:13px;color:var(--mute);display:grid;gap:3px}
+.fields .full{grid-column:1/-1}
+.chk{display:flex;gap:8px;align-items:center;font-size:15px;margin:8px 0}
+.chk input{width:20px;height:20px}
+
+/* 탭·도구 */
+.tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:10px}
+.chips{display:flex;gap:6px;margin-bottom:10px}
+.chips button{border-radius:99px;min-height:34px;font-size:14px;color:var(--mute)}
+.chips button.on{background:var(--tsoft);border-color:var(--teal);color:var(--teal)}
+.toolbar{display:flex;gap:8px;margin-bottom:12px}
+
+/* 카드 */
+.item{display:flex;background:var(--paper);border:1px solid var(--line);border-radius:14px;margin-bottom:10px;overflow:hidden}
+.item .strip{width:6px;flex:none;background:var(--teal)}
+.item.u .strip{background:var(--claret)}
+.item.todo .strip{background:var(--violet)}
+.item.todo.u .strip{background:var(--claret)}
+.item.done .strip{background:var(--line)}
+.item .body{flex:1;padding:12px 14px}
+.mg{font-size:24px;font-weight:900;font-variant-numeric:tabular-nums;line-height:1.15}
+.mg.empty{font-size:17px;color:var(--mute)}
+.tag{display:inline-block;font-size:12px;font-weight:700;padding:2px 8px;border-radius:99px;background:var(--tsoft);color:var(--teal);white-space:nowrap}
+.tag.u{background:var(--claret);color:#fff}
+.tag.v{background:var(--vsoft);color:var(--violet)}
+.tag.g{background:var(--bg);color:var(--mute)}
+.bld{font-size:18px;font-weight:700;margin:3px 0 1px}
+.bld.empty{font-size:15px;font-weight:400;color:var(--mute)}
+.ph{color:var(--teal);font-weight:700;font-size:17px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.meta{font-size:15px;margin-top:3px}
+.meta span{color:var(--mute);margin-right:6px}
+.donetime{display:inline-block;margin:6px 0 2px;padding:3px 10px;border-radius:8px;background:var(--tsoft);color:var(--teal);font-weight:700;font-size:15px}
+.raw2{font-size:13px;color:var(--mute);margin-top:6px;cursor:pointer;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.raw2.open{white-space:normal;overflow-wrap:anywhere}
+.notes{margin-top:8px}
+.notes .h{font-size:13px;font-weight:700;color:var(--mute);margin-bottom:3px}
+.note{background:var(--note);border-radius:8px;padding:6px 8px 2px 10px;margin-bottom:4px;font-size:15px}
+.note .acts{text-align:right}
+.note .acts button{color:var(--teal)}
+.note .acts button.del{color:var(--claret)}
+.acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+.acts .grow{flex:1}
+.todo .top{display:flex;gap:10px;align-items:center}
+.check{width:40px;height:40px;flex:none;border-radius:99px;border:2px solid var(--violet);background:none;color:var(--violet);font-size:20px;padding:0;min-height:0}
+.u .check{border-color:var(--claret);color:var(--claret)}
+.done .check{background:var(--violet);border-color:var(--violet);color:#fff}
+.todo .title{font-size:17px;font-weight:700;flex:1;overflow-wrap:anywhere}
+.done .title{text-decoration:line-through;color:var(--mute)}
+.todo .sub{margin-left:50px}
+.none{text-align:center;color:var(--mute);padding:36px 10px}
+.day{font-size:13px;font-weight:700;color:var(--mute);margin:12px 2px 8px}
+
+/* 로그인·창 */
+#login{max-width:400px;margin:10vh auto;padding:0 16px}
+#login h1{font-size:28px;margin:0 0 6px}
+.ov{position:fixed;inset:0;background:rgb(0 0 0/.5);display:flex;align-items:center;justify-content:center;padding:16px;z-index:9}
+.modal{background:var(--paper);border-radius:16px;padding:18px;width:min(460px,100%)}
+.modal h3{margin:0 0 10px;font-size:18px}
+.toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:99px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:10}
+.toast.on{opacity:1}
+@media(max-width:480px){.fields{grid-template-columns:1fr}.mg{font-size:21px}}
+</style>
+</head>
+<body>
+<div id="login" hidden>
+  <h1>일정 메모</h1>
+  <p class="muted">휴대폰 앱과 같은 이메일·비밀번호로 로그인하면 목록이 자동으로 맞춰져요. 처음이면 '처음이면 가입'을 누르세요.</p>
+  <form id="lf" class="card" style="display:grid;gap:8px">
+    <input type="email" id="le" placeholder="이메일" autocomplete="username" required>
+    <input type="password" id="lp" placeholder="비밀번호 (6자 이상)" autocomplete="current-password" required>
+    <div class="row"><button class="pri grow" type="submit">로그인</button><button type="button" id="lsu" class="grow">처음이면 가입</button></div>
+    <div id="lerr" class="muted" style="color:var(--claret)"></div>
+  </form>
+</div>
+
+<div id="main" hidden>
+  <header>
+    <h1>일정 메모</h1>
+    <div class="stats" id="stats"></div>
+    <div class="acct"><span id="who"></span><button class="sm" id="logout">로그아웃</button></div>
+  </header>
+  <div id="app"></div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script>
+{
+/* ---------- Firebase 연결 정보 (공개되어도 되는 값) ---------- */
+const FB_API_KEY = "AIzaSyDdybVVdVO0xABJrxA9qFtyU6IRlUgJz70";
+const FB_PROJECT_ID = "memo-widget-edc38";
+
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const TYPES = ['일정 추가', '날짜·시간 변경', '일정 취소', '기타 문의'];
+
+/* ---------- 메모 해석 (휴대폰 앱과 같은 규칙) ---------- */
+const PHONE = /(01[016789]|0\d{1,2})[-.\s]?\d{3,4}[-.\s]?\d{4}/g;
+const MG = /(\d{3,4})\s*-\s*(\d{3,5})/;
+const STOP = /입니다|이에요|예요|인데요|일정|검사|유초|유효|긴급|배정|날짜|시간|변경|취소|희망|연락|부탁|요청|문의|정기|수시|관리소장|관리실|관리사무소|소장|담당|[(\[]|\d{1,2}\s*[\/월]\s*|오늘|내일|모레|다음\s*주|이번\s*주|오전|오후/;
+const KIND = /[(\[]([^)\]]{1,12})[)\]]/;
+const URGENT = /유초|유효\s*기간\s*초과|긴급|급히|급하|빨리|오늘\s*중/;
+const DATE = /\d{1,2}\s*\/\s*\d{1,2}|\d{1,2}\s*월(?:\s*\d{1,2}\s*일)?(?:\s*(?:초|중순|말))?|오늘|내일|모레|(?:이번|다음)\s*주(?:\s*[월화수목금토일]요일)?/g;
+const TM = '(?:(?:오전|오후)\\s*)?\\d{1,2}\\s*(?:시(?:\\s*반|\\s*\\d{1,2}\\s*분)?|:\\d{2})';
+const TIME = new RegExp(TM + '(?:\\s*[~\\-]\\s*' + TM + ')?|(?:오전|오후|점심|저녁)(?=\\s|$|중|에|으로|로)', 'g');
+const fmtPhone = p => { const d = p.replace(/\D/g, ''); if (d.length < 9) return p.trim(); const l = d.slice(-4);
+  if (d.length === 11) return d.slice(0,3)+'-'+d.slice(3,7)+'-'+l; if (d.startsWith('02')) return '02-'+d.slice(2,-4)+'-'+l; return d.slice(0,3)+'-'+d.slice(3,-4)+'-'+l; };
+const headName = seg => { const m = seg.search(STOP); let s = m < 0 ? seg : seg.slice(0, m);
+  return s.replace(/^[\s\-–:·,.]+|[\s\-–:·,.]+$/g, '').replace(/(현장|에서|은|는)$/, '').trim(); };
+const once = (s, w) => { const i = s.indexOf(w); return i < 0 ? s : s.slice(0, i) + ' ' + s.slice(i + w.length); };
+function split(text) {
+  const out = []; let had = false;
+  for (const line of text.split('\n')) { const l = line.trim(); if (!l) continue;
+    const hasMg = MG.test(l.replace(PHONE, ' '));
+    if (hasMg || !out.length || had) { out.push(l); had = false; } else out[out.length - 1] += ' ' + l;
+    if (new RegExp(PHONE.source).test(l)) had = true; }
+  return out;
+}
+function parse(raw) {
+  const t = blank(); t.raw = raw.trim();
+  const phones = [...raw.matchAll(PHONE)].map(m => m[0]);
+  let rest = raw; phones.forEach(p => rest = rest.split(p).join(' '));
+  const m = rest.match(MG); let mt = null;
+  if (m) { t.mgmt = m[1] + '-' + m[2]; mt = m[0]; }
+  let b;
+  if (mt) { const i = rest.indexOf(mt); b = headName(rest.slice(0, i)); if (b.length < 2) b = headName(rest.slice(i + mt.length)); }
+  else b = headName(rest);
+  if (b.length < 2 || b.length > 30) b = '';
+  t.building = b;
+  if (mt) rest = once(rest, mt);
+  if (b) rest = once(rest, b);
+  const km = rest.match(KIND); if (km) { t.kind = km[1].trim(); rest = once(rest, km[0]); }
+  t.urgent = URGENT.test(raw);
+  t.type = /취소/.test(raw) ? TYPES[2] : /변경|바꿔|바꾸|미뤄|미루|연기|당겨|옮겨|조정/.test(raw) ? TYPES[1]
+    : (t.urgent || /잡아|추가|넣어|요청|배정/.test(raw)) ? TYPES[0] : TYPES[3];
+  const dates = [...rest.matchAll(DATE)].map(x => x[0].replace(/\s+/g, ''));
+  const times = [...rest.matchAll(TIME)].map(x => x[0].replace(/\s+/g, ''));
+  t.wish = (dates.join(', ') + ' ' + times.join(', ')).trim();
+  t.note = rest.replace(/\s+/g, ' ').replace(/^[\s.,\-–]+|[\s.,\-–]+$/g, '');
+  t.phone = phones.map(fmtPhone).join(', ');
+  return t;
+}
+function blank() { return {id:'', raw:'', mgmt:'', building:'', phone:'', kind:'', type:'', wish:'', note:'', result:'', urgent:false, done:false, created:0, doneAt:0, cat:'', title:'', notes:[], updated:0}; }
+
+/* ---------- 시간 ---------- */
+const pad = n => String(n).padStart(2, '0');
+const sameDay = (a, b) => { a = new Date(a); b = new Date(b); return a.toDateString() === b.toDateString(); };
+const when = ms => { if (!ms) return ''; const d = new Date(ms); const t = pad(d.getHours()) + ':' + pad(d.getMinutes());
+  return sameDay(ms, Date.now()) ? '오늘 ' + t : (d.getMonth() + 1) + '/' + d.getDate() + ' ' + t; };
+const dayKey = ms => { const d = new Date(ms); return d.getFullYear() + '.' + pad(d.getMonth() + 1) + '.' + pad(d.getDate()) + ' (' + '일월화수목금토'[d.getDay()] + ')'; };
+
+/* ---------- Firebase ---------- */
+firebase.initializeApp({apiKey: FB_API_KEY, authDomain: FB_PROJECT_ID + '.firebaseapp.com', projectId: FB_PROJECT_ID});
+const auth = firebase.auth();
+const db = firebase.firestore();
+try { db.settings({experimentalAutoDetectLongPolling: true}); } catch (e) {}
+let col = null, unsub = null;
+let tasks = [], drafts = [], editId = null, todoMode = false, tab = 'sched', doneFilter = 0, q = '', loaded = false;
+
+function put(t) { t.updated = Date.now(); return col.doc(t.id).set({json: JSON.stringify(t), updated: t.updated}).catch(e => toast('저장 실패: ' + e.message)); }
+function del(t) { return col.doc(t.id).delete().catch(e => toast('삭제 실패: ' + e.message)); }
+const label = t => t.cat === 'todo' ? t.title : (t.mgmt || t.building);
+
+auth.onAuthStateChanged(u => {
+  if (unsub) { unsub(); unsub = null; }
+  if (!u) { $('#main').hidden = true; $('#login').hidden = false; col = null; tasks = []; loaded = false; $('#app').innerHTML = ''; return; }
+  $('#login').hidden = true; $('#main').hidden = false; $('#who').textContent = u.email;
+  col = db.collection('users').doc(u.uid).collection('tasks');
+  unsub = col.onSnapshot(s => {
+    tasks = s.docs.map(d => { try { return Object.assign(blank(), JSON.parse(d.data().json)); } catch (e) { return null; } }).filter(Boolean);
+    const first = !loaded; loaded = true; first ? render() : renderLists();
+  }, e => toast('불러오기 실패: ' + e.message));
+  render();
+});
+const authMsg = e => ({'auth/email-already-in-use':'이미 가입된 이메일이에요. 로그인을 눌러 주세요.','auth/invalid-credential':'이메일 또는 비밀번호가 맞지 않아요.',
+  'auth/invalid-login-credentials':'이메일 또는 비밀번호가 맞지 않아요.','auth/wrong-password':'이메일 또는 비밀번호가 맞지 않아요.','auth/user-not-found':'이메일 또는 비밀번호가 맞지 않아요.',
+  'auth/weak-password':'비밀번호는 6자 이상이어야 해요.','auth/invalid-email':'이메일 형식이 올바르지 않아요.','auth/too-many-requests':'시도가 너무 많아요. 잠시 후 다시 해 주세요.'}[e.code] || e.message);
+$('#lf').addEventListener('submit', e => { e.preventDefault(); $('#lerr').textContent = '';
+  auth.signInWithEmailAndPassword($('#le').value.trim(), $('#lp').value).catch(er => $('#lerr').textContent = authMsg(er)); });
+$('#lsu').onclick = () => { $('#lerr').textContent = '';
+  auth.createUserWithEmailAndPassword($('#le').value.trim(), $('#lp').value).catch(er => $('#lerr').textContent = authMsg(er)); };
+$('#logout').onclick = async () => { if (await ask({title: '로그아웃할까요?', ok: '로그아웃', danger: true, noInput: true})) auth.signOut(); };
+
+/* ---------- 창 (입력·확인) ---------- */
+function ask({title, value = '', placeholder = '', multiline = false, ok = '저장', check = null, danger = false, noInput = false, message = ''}) {
+  return new Promise(res => {
+    const ov = document.createElement('div'); ov.className = 'ov';
+    ov.innerHTML = `<div class="modal" role="dialog"><h3>${esc(title)}</h3>${message ? `<p style="margin:0 0 10px;white-space:pre-wrap">${esc(message)}</p>` : ''}
+      ${noInput ? '' : multiline ? `<textarea id="mi" placeholder="${esc(placeholder)}">${esc(value)}</textarea>` : `<input type="text" id="mi" value="${esc(value)}" placeholder="${esc(placeholder)}">`}
+      ${check ? `<label class="chk"><input type="checkbox" id="mc" ${check.checked ? 'checked' : ''}>${esc(check.label)}</label>` : ''}
+      <div class="row" style="justify-content:flex-end;margin-top:12px"><button id="mx">취소</button><button id="mo" class="${danger ? 'red' : 'pri'}">${esc(ok)}</button></div></div>`;
+    document.body.appendChild(ov);
+    const close = v => { ov.remove(); res(v); };
+    const go = () => close(noInput ? true : {text: ov.querySelector('#mi').value.trim(), checked: check ? ov.querySelector('#mc').checked : false});
+    ov.querySelector('#mx').onclick = () => close(null);
+    ov.querySelector('#mo').onclick = go;
+    ov.addEventListener('keydown', e => { if (e.key === 'Escape') close(null); if (e.key === 'Enter' && !multiline && !e.isComposing) go(); });
+    ov.addEventListener('click', e => { if (e.target === ov) close(null); });
+    (ov.querySelector('#mi') || ov.querySelector('#mo')).focus();
+  });
+}
+let tt; function toast(s) { const el = $('#toast'); el.textContent = s; el.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => el.classList.remove('on'), 2200); }
+
+/* ---------- 화면 크기 ---------- */
+function layout() { const w = innerWidth; const m = w >= 1100 ? 'wide' : w >= 760 ? 'mid' : 'narrow';
+  if (!document.body.classList.contains(m)) { document.body.classList.remove('wide', 'mid', 'narrow'); document.body.classList.add(m); render(); } }
+addEventListener('resize', layout);
+
+/* ---------- 목록 정렬·검색 ---------- */
+const pendingOf = todo => tasks.filter(t => !t.done && (t.cat === 'todo') === todo).sort((a, b) => (b.urgent - a.urgent) || (a.created - b.created));
+const doneList = () => tasks.filter(t => t.done).sort((a, b) => b.doneAt - a.doneAt);
+function match(t) { if (!q) return true;
+  const hay = [t.title, t.mgmt, t.building, t.phone, t.raw, t.result, ...t.notes.map(n => n.text)].join(' ').toLowerCase();
+  if (hay.includes(q.toLowerCase())) return true; const qd = q.replace(/\D/g, ''); return qd.length >= 3 && t.phone.replace(/\D/g, '').includes(qd); }
+
+/* ---------- 그리기 ---------- */
+// 왼쪽 입력칸은 입력 중에 다시 그리지 않도록 목록과 따로 그림
+function render() { renderLeft(); renderLists(); }
+function shell() {
+  if (!$('#left')) $('#app').innerHTML = '<section id="left"></section><section id="right"></section>';
+}
+function renderLeft() {
+  if (!col) return; shell();
+  const focus = document.activeElement && document.activeElement.id;
+  $('#left').innerHTML = inputHTML();
+  if (focus === 'memo' || focus === 'todoIn') { const el = document.getElementById(focus); if (el) el.focus(); }
+}
+function renderLists() {
+  if (!col) return; shell();
+  const sched = pendingOf(false), todos = pendingOf(true), done = doneList();
+  const urgent = sched.filter(t => t.urgent).length, today = done.filter(t => sameDay(t.doneAt, Date.now())).length;
+  $('#stats').textContent = loaded ? `일정 ${sched.length}건 (긴급 ${urgent}) · 할 일 ${todos.length}건 · 오늘 완료 ${today}건` : '불러오는 중…';
+  const wide = document.body.classList.contains('wide');
+  const focusQ = document.activeElement && document.activeElement.id === 'q';
+  const search = `<div class="toolbar"><input type="search" id="q" placeholder="검색 (관리번호, 건물명, 연락처, 할 일, 메모)" value="${esc(q)}"></div>`;
+  let html;
+  if (wide) {
+    const top = `<div class="tabs" style="grid-template-columns:1fr 1fr">
+      <button data-tab="sched" class="${tab !== 'done' ? 'on' : ''}">진행 중 ${sched.length + todos.length}</button><button data-tab="done" class="${tab === 'done' ? 'on' : ''}">완료 ${done.length}</button></div>`;
+    html = top + search + (tab === 'done' ? chipsHTML() + doneHTML(done) : `<div class="two">
+      <div><div class="colhead"><h2>일정</h2><span class="cnt">${sched.length}건</span></div>${listHTML(sched, '처리할 일정 메모가 없어요.')}</div>
+      <div><div class="colhead"><h2 style="color:var(--violet)">할 일</h2><span class="cnt">${todos.length}건</span></div>${listHTML(todos, '할 일이 없어요.')}</div></div>`);
+  } else {
+    const tabs = `<div class="tabs"><button data-tab="sched" class="${tab === 'sched' ? 'on' : ''}">일정 ${sched.length}</button>
+      <button data-tab="todo" class="${tab === 'todo' ? 'on vio' : ''}">할 일 ${todos.length}</button><button data-tab="done" class="${tab === 'done' ? 'on' : ''}">완료 ${done.length}</button></div>`;
+    html = tabs + search + (tab === 'done' ? chipsHTML() + doneHTML(done) : tab === 'todo' ? listHTML(todos, '할 일이 없어요.') : listHTML(sched, '처리할 일정 메모가 없어요.'));
+  }
+  $('#right').innerHTML = html;
+  if (focusQ) { const el = $('#q'); el.focus(); el.setSelectionRange(el.value.length, el.value.length); }
+}
+function inputHTML() {
+  const mode = `<div class="modes"><button data-mode="0" class="${todoMode ? '' : 'on'}">일정 메모</button><button data-mode="1" class="${todoMode ? 'on vio' : ''}">할 일</button></div>`;
+  if (todoMode) return `<div class="card">${mode}<div class="row"><input type="text" id="todoIn" class="grow" placeholder="할 일 입력 (예: 견적서 보내기)" style="flex:1"><button class="vio" data-act="addTodo">추가</button></div>
+    <label class="chk"><input type="checkbox" id="todoU">긴급 (맨 위에 표시)</label><p class="muted" style="margin:0">Enter 키로도 추가돼요.</p></div>`;
+  return `<div class="card">${mode}<label for="memo" style="font-weight:700">받은 메모 붙여넣기</label>
+    <textarea id="memo" placeholder="413-3942(정기1) 유초현장입니다. 검사일정 빨리 잡아주세요 010-2737-7157&#10;여러 건은 줄을 바꿔 한 번에 넣어도 돼요." style="margin:8px 0">${esc(memoText)}</textarea>
+    <div class="row"><button class="pri grow" data-act="parse">정리하기</button><button class="grow" data-act="clear">지우기</button></div>
+    <p class="muted" style="margin:8px 0 0">Ctrl+Enter로도 정리돼요. 건물명이 없으면 전산 조회 후 채워 넣으세요.</p>${drafts.map(draftHTML).join('')}
+    ${drafts.length > 1 && !editId ? `<button class="pri" style="width:100%;margin-top:12px" data-act="addAll">${drafts.length}건 모두 추가</button>` : ''}</div>`;
+}
+let memoText = '';
+function draftHTML(d, i) {
+  const f = (k, l, extra = '') => `<label class="${extra}">${l}<input type="text" data-i="${i}" data-f="${k}" value="${esc(d[k])}"></label>`;
+  return `<div class="draft ${d.urgent ? 'u' : ''}"><p class="raw">${esc(d.raw)}</p><div class="fields">
+    ${f('mgmt', '관리번호')}${f('building', '건물명')}${f('phone', '연락처')}${f('kind', '검사구분')}
+    <label>요청 내용<select data-i="${i}" data-f="type">${TYPES.map(t => `<option ${t === d.type ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+    ${f('wish', '희망 일정')}${f('note', '기타사항', 'full')}</div>
+    <label class="chk"><input type="checkbox" data-i="${i}" data-f="urgent" ${d.urgent ? 'checked' : ''}>긴급 (유효기간 초과 등 · 맨 위에 표시)</label>
+    <div class="row"><button class="pri grow" data-act="addDraft" data-i="${i}">${editId ? '수정 저장' : '일정에 추가'}</button><button class="grow" data-act="dropDraft" data-i="${i}">빼기</button></div></div>`;
+}
+function chipsHTML() { return `<div class="chips">${['전체', '일정', '할 일'].map((l, k) => `<button data-filter="${k}" class="${doneFilter === k ? 'on' : ''}">${l}</button>`).join('')}</div>`; }
+function listHTML(list, emptyMsg) { const l = list.filter(match); return l.length ? l.map(cardHTML).join('') : `<div class="none">${q ? '검색 결과가 없어요' : emptyMsg}</div>`; }
+function doneHTML(done) {
+  let last = '', out = '';
+  for (const t of done) { if (!match(t)) continue; if (doneFilter === 1 && t.cat === 'todo') continue; if (doneFilter === 2 && t.cat !== 'todo') continue;
+    const k = dayKey(t.doneAt); if (k !== last) { out += `<div class="day">${k}</div>`; last = k; } out += cardHTML(t); }
+  return out || `<div class="none">${q ? '검색 결과가 없어요' : '완료한 항목이 여기에 쌓여요.'}</div>`;
+}
+function notesHTML(t) {
+  if (!t.notes.length) return '';
+  return `<div class="notes"><div class="h">메모</div>${t.notes.map((n, k) => ({n, k})).reverse().map(({n, k}) =>
+    `<div class="note">${esc(when(n.t))}&nbsp; ${esc(n.text)}<div class="acts" style="margin:0;justify-content:flex-end"><button class="link" data-act="editNote" data-k="${k}">수정</button><button class="link del" data-act="delNote" data-k="${k}">삭제</button></div></div>`).join('')}</div>`;
+}
+function cardHTML(t) {
+  const cls = `item ${t.cat === 'todo' ? 'todo' : ''} ${t.urgent && !t.done ? 'u' : ''} ${t.done ? 'done' : ''}`;
+  if (t.cat === 'todo') return `<article class="${cls}" data-id="${esc(t.id)}"><div class="strip"></div><div class="body">
+    <div class="top"><button class="check" data-act="toggle" title="${t.done ? '되돌리기' : '완료'}">${t.done ? '✓' : ''}</button><div class="title">${esc(t.title)}</div>
+      ${t.urgent ? '<span class="tag u">긴급</span>' : ''}<span class="tag v">할 일</span></div>
+    <div class="sub">${t.done ? `<span class="donetime">✓ 완료 ${esc(when(t.doneAt))}</span>` : `<div class="muted">추가 ${esc(when(t.created))}</div>`}${notesHTML(t)}
+    <div class="acts" style="justify-content:flex-end">${t.done ? '' : '<button class="sm" data-act="note">메모</button><button class="sm" data-act="editTodo">수정</button>'}<button class="sm" data-act="del" style="color:var(--claret)">삭제</button></div></div></div></article>`;
+  const tags = `${t.done ? '<span class="tag">일정</span> ' : ''}${t.urgent ? '<span class="tag u">긴급</span> ' : ''}<span class="tag">${esc(t.type || '일정')}</span>${t.kind ? ` <span class="tag g">${esc(t.kind)}</span>` : ''}`;
+  const phones = t.phone ? t.phone.split(/,\s*/).map(p => `<span class="ph">${esc(p)}</span>`).join(' · ') : '';
+  return `<article class="${cls}" data-id="${esc(t.id)}"><div class="strip"></div><div class="body">
+    <div class="row" style="justify-content:space-between"><div class="mg ${t.mgmt ? '' : 'empty'}">${esc(t.mgmt || '관리번호 미입력')}</div><div>${tags}</div></div>
+    ${t.done ? `<span class="donetime">✓ 완료 ${esc(when(t.doneAt))}</span>` : ''}
+    <div class="bld ${t.building ? '' : 'empty'}">${esc(t.building || '건물명 미입력 — 전산에서 조회')}</div>${phones}
+    ${t.done && t.result ? `<div class="meta"><span>처리 내용</span>${esc(t.result)}</div>` : ''}
+    ${t.wish ? `<div class="meta"><span>희망 일정</span>${esc(t.wish)}</div>` : ''}${t.note ? `<div class="meta"><span>기타</span>${esc(t.note)}</div>` : ''}
+    <div class="meta"><span>접수</span>${esc(when(t.created))}</div>${notesHTML(t)}
+    <div class="raw2" data-act="raw">원본: ${esc(t.raw)}</div>
+    <div class="acts">${t.done ? '<button class="sm" data-act="undo">되돌리기</button>' : '<button class="sm pri" data-act="complete">완료</button><button class="sm" data-act="note">메모</button><button class="sm" data-act="edit">수정</button>'}
+      <button class="sm" data-act="copy">번호 복사</button>${t.phone ? '<button class="sm" data-act="copyPhone">연락처 복사</button>' : ''}<span class="grow"></span><button class="sm" data-act="del" style="color:var(--claret)">삭제</button></div></div></article>`;
+}
+
+/* ---------- 동작 ---------- */
+const app = $('#app');
+app.addEventListener('input', e => {
+  const el = e.target;
+  if (el.id === 'q') { q = el.value.trim(); clearTimeout(app._qt); app._qt = setTimeout(renderLists, 150); return; }
+  if (el.id === 'memo') { memoText = el.value; return; }
+  const i = el.dataset.i, f = el.dataset.f; if (i === undefined || !f) return;
+  const d = drafts[+i]; d[f] = f === 'urgent' ? el.checked : el.value;
+  if (f === 'urgent') el.closest('.draft').classList.toggle('u', d.urgent);
+});
+app.addEventListener('change', e => { const el = e.target; if (el.dataset.f === 'type' || el.dataset.f === 'urgent') drafts[+el.dataset.i][el.dataset.f] = el.dataset.f === 'urgent' ? el.checked : el.value; });
+app.addEventListener('keydown', e => {
+  if (e.isComposing) return;
+  if (e.target.id === 'todoIn' && e.key === 'Enter') { e.preventDefault(); addTodo(); }
+  if (e.target.id === 'memo' && e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); parseMemo(); }
+});
+function parseMemo() { const parts = split(memoText); if (!parts.length) return toast('메모를 붙여넣어 주세요'); editId = null; drafts = parts.map(parse); render(); }
+function addTodo() {
+  const el = $('#todoIn'); const s = el ? el.value.trim() : ''; if (!s) return toast('할 일을 입력해 주세요');
+  const t = Object.assign(blank(), {id: crypto.randomUUID(), cat: 'todo', title: s, type: '할 일', urgent: $('#todoU').checked, created: Date.now()});
+  tasks.push(t); put(t); el.value = ''; $('#todoU').checked = false; if (tab === 'sched' && !document.body.classList.contains('wide')) tab = 'todo'; render(); toast('할 일에 추가했어요');
+  setTimeout(() => $('#todoIn') && $('#todoIn').focus(), 0);
+}
+function addDraft(d) {
+  const t = Object.assign(blank(), d, {id: crypto.randomUUID(), created: Date.now(), done: false, notes: []});
+  ['mgmt', 'building', 'phone', 'kind', 'wish', 'note'].forEach(k => t[k] = String(t[k]).trim());
+  tasks.push(t); put(t);
+}
+app.addEventListener('click', async e => {
+  const b = e.target.closest('[data-tab],[data-mode],[data-filter],[data-act]'); if (!b) return;
+  if (b.dataset.tab) { tab = b.dataset.tab; if (tab !== 'done') todoMode = tab === 'todo'; return render(); }
+  if (b.dataset.mode) { todoMode = b.dataset.mode === '1'; if (!document.body.classList.contains('wide') && tab !== 'done') tab = todoMode ? 'todo' : 'sched'; render(); const el = $(todoMode ? '#todoIn' : '#memo'); el && el.focus(); return; }
+  if (b.dataset.filter) { doneFilter = +b.dataset.filter; return render(); }
+  const a = b.dataset.act;
+  if (a === 'parse') return parseMemo();
+  if (a === 'clear') { memoText = ''; drafts = []; editId = null; return render(); }
+  if (a === 'addTodo') return addTodo();
+  if (a === 'addAll') { const n = drafts.length; drafts.forEach(addDraft); drafts = []; memoText = ''; render(); return toast(n + '건 추가했어요'); }
+  if (a === 'addDraft' || a === 'dropDraft') {
+    const i = +b.dataset.i, d = drafts[i];
+    if (a === 'addDraft') {
+      if (editId) { const t = tasks.find(x => x.id === editId); if (t) { ['mgmt', 'building', 'phone', 'kind', 'type', 'wish', 'note', 'urgent'].forEach(k => t[k] = typeof d[k] === 'string' ? d[k].trim() : d[k]); put(t); } editId = null; toast('수정했어요'); }
+      else { addDraft(d); toast('추가했어요'); }
+    }
+    drafts.splice(i, 1); if (!drafts.length) { editId = null; if (a === 'addDraft') memoText = ''; } return render();
+  }
+  const card = b.closest('[data-id]'); if (!card) return;
+  const t = tasks.find(x => x.id === card.dataset.id); if (!t) return;
+  if (a === 'raw') return b.classList.toggle('open');
+  if (a === 'copy' || a === 'copyPhone') { const s = a === 'copy' ? label(t) : t.phone.split(',')[0].trim();
+    try { await navigator.clipboard.writeText(s); toast(s + ' 복사했어요'); } catch (er) { toast('복사가 막혀 있어요: ' + s); } return; }
+  if (a === 'complete') { const r = await ask({title: label(t) + ' 완료', placeholder: '처리 내용 (선택) 예: 12/3 10시로 변경', ok: '완료로 옮기기'}); if (!r) return;
+    t.result = r.text; t.done = true; t.doneAt = Date.now(); put(t); render(); return toast('완료 목록으로 옮겼어요'); }
+  if (a === 'toggle' || a === 'undo') { t.done = !t.done; t.doneAt = t.done ? Date.now() : 0; put(t); render(); return toast(t.done ? '완료! 완료 탭에서 되돌릴 수 있어요' : '할 일로 되돌렸어요'); }
+  if (a === 'note') { const r = await ask({title: label(t) + ' 메모', placeholder: '예: 내일 오전에 다시 전화 달라고 함', multiline: true}); if (!r || !r.text) return;
+    t.notes.push({t: Date.now(), text: r.text}); put(t); render(); return toast('메모했어요'); }
+  if (a === 'editNote') { const n = t.notes[+b.dataset.k]; const r = await ask({title: '메모 수정', value: n.text, multiline: true}); if (!r || !r.text) return; n.text = r.text; put(t); render(); return toast('메모를 수정했어요'); }
+  if (a === 'delNote') { const n = t.notes[+b.dataset.k]; if (!await ask({title: '이 메모를 삭제할까요?', message: n.text, ok: '삭제', danger: true, noInput: true})) return;
+    t.notes.splice(+b.dataset.k, 1); put(t); render(); return toast('메모를 삭제했어요'); }
+  if (a === 'editTodo') { const r = await ask({title: '할 일 수정', value: t.title, check: {label: '긴급 (맨 위에 표시)', checked: t.urgent}}); if (!r || !r.text) return;
+    t.title = r.text; t.urgent = r.checked; put(t); render(); return toast('수정했어요'); }
+  if (a === 'edit') { editId = t.id; todoMode = false; drafts = [JSON.parse(JSON.stringify(t))]; render(); scrollTo({top: 0, behavior: 'smooth'}); $('#left').scrollTo({top: 0, behavior: 'smooth'}); return; }
+  if (a === 'del') { if (!await ask({title: `'${label(t)}' 삭제할까요?`, ok: '삭제', danger: true, noInput: true})) return;
+    tasks = tasks.filter(x => x !== t); del(t); render(); return toast('삭제했어요'); }
+});
+
+layout();
+}
+</script>
+</body>
+</html>

@@ -37,8 +37,20 @@ public class MemoWidget extends AppWidgetProvider {
             m.updateAppWidget(id, build(c, id));
             m.notifyAppWidgetViewDataChanged(new int[]{id}, R.id.list);
         } else if (ACTION_REFRESH.equals(a) || Intent.ACTION_MY_PACKAGE_REPLACED.equals(a)) {
-            // ↻ 버튼, 또는 앱이 업데이트된 직후 위젯을 다시 연결
+            // ↻ 버튼, 또는 앱이 업데이트된 직후: 위젯을 다시 연결하고, 로그인돼 있으면 서버와 맞춤
             updateAll(c);
+            if (Sync.loggedIn(c)) {
+                final PendingResult pr = goAsync();
+                final Context app = c.getApplicationContext();
+                new Thread(() -> {
+                    try {
+                        Sync.syncNow(app);
+                    } catch (Exception ignored) {
+                    }
+                    updateAll(app);
+                    pr.finish();
+                }).start();
+            }
         }
     }
 

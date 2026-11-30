@@ -82,6 +82,7 @@ public class MainActivity extends Activity {
     private LinearLayout memoPane, todoPane, doneFilterRow;
     private EditText todoInput;
     private CheckBox todoUrgent;
+    private LinearLayout syncBox;
     private View inputBox, tabsRow, searchBox;
     private LinearLayout updateBar;
     private TextView updateText, versionText;
@@ -111,7 +112,117 @@ public class MainActivity extends Activity {
         tasks = Store.load(this); // 위젯에서 완료한 것 반영
         render();
         MemoWidget.updateAll(this); // 앱을 열 때마다 위젯도 다시 연결·갱신
+        // 다른 기기(PC)에서 바뀐 내용 받아오기
+        Sync.listener = () -> { tasks = Store.load(this); render(); renderSync(); };
+        if (Sync.loggedIn(this)) {
+            Sync.schedule(this);
+            Sync.syncAsync(this);
+        }
+        renderSync();
         if (System.currentTimeMillis() - lastCheck > 10 * 60 * 1000) checkUpdate(false);
+    }
+
+    // ---------------- PC와 동기화 ----------------
+
+    private void renderSync() {
+        if (syncBox == null) return;
+        syncBox.removeAllViews();
+        syncBox.addView(tv("PC와 같이 쓰기 (동기화)", 16, INK, true));
+        if (!Config.ready()) {
+            TextView x = tv("준비 중이에요. 다음 업데이트부터 쓸 수 있어요.", 14, MUTE, false);
+            x.setPadding(0, dp(6), 0, 0);
+            syncBox.addView(x);
+            return;
+        }
+        if (Sync.loggedIn(this)) {
+            long last = Sync.lastSync(this);
+            String err = Sync.lastError(this);
+            TextView st = tv(Sync.email(this) + "\n" + (last == 0 ? "아직 동기화 전" : "마지막 동기화: " + when(last))
+                    + (err.isEmpty() ? "" : "\n⚠ " + err), 14, err.isEmpty() ? MUTE : CLARET, false);
+            st.setPadding(0, dp(6), 0, dp(8));
+            syncBox.addView(st);
+            LinearLayout r = hbox();
+            Button now = btn("지금 동기화", TEAL, WHITE);
+            Button out = btn("로그아웃", PAPER, INK);
+            r.addView(now, weight(0));
+            r.addView(out, weight(dp(6)));
+            syncBox.addView(r);
+            now.setOnClickListener(v -> {
+                now.setEnabled(false);
+                now.setText("동기화 중…");
+                new Thread(() -> {
+                    String e2 = null;
+                    try {
+                        Sync.syncNow(getApplicationContext());
+                    } catch (Exception e) {
+                        e2 = e.getMessage();
+                    }
+                    final String fe = e2;
+                    runOnUiThread(() -> {
+                        tasks = Store.load(this);
+                        render();
+                        renderSync();
+                        MemoWidget.updateAll(this);
+                        toast(fe == null ? "동기화했어요" : "동기화 실패: " + fe);
+                    });
+                }).start();
+            });
+            out.setOnClickListener(v -> new AlertDialog.Builder(this)
+                    .setMessage("로그아웃할까요? 휴대폰에 있는 메모는 그대로 남고, PC와 동기화만 멈춰요.")
+                    .setPositiveButton("로그아웃", (d, w) -> { Sync.signOut(this); renderSync(); })
+                    .setNegativeButton("취소", null)
+                    .show());
+            return;
+        }
+        TextView ex = tv("PC 웹페이지와 같은 계정으로 로그인하면 메모 목록이 자동으로 맞춰져요. 처음이면 이메일과 비밀번호(6자 이상)를 정하고 '처음이면 가입'을 누르세요.", 14, MUTE, false);
+        ex.setPadding(0, dp(6), 0, dp(8));
+        syncBox.addView(ex);
+        EditText em = input(Sync.email(this), "이메일");
+        em.setSingleLine(true);
+        em.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS);
+        syncBox.addView(em, lp(-1, -2, 0, 0, 0, dp(6)));
+        EditText pw = input("", "비밀번호");
+        pw.setSingleLine(true);
+        pw.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        syncBox.addView(pw, lp(-1, -2, 0, 0, 0, dp(8)));
+        LinearLayout r = hbox();
+        Button in = btn("로그인", TEAL, WHITE);
+        Button up = btn("처음이면 가입", PAPER, INK);
+        r.addView(in, weight(0));
+        r.addView(up, weight(dp(6)));
+        syncBox.addView(r);
+        View.OnClickListener go = v -> {
+            boolean signUp = v == up;
+            String e1 = em.getText().toString().trim(), p1 = pw.getText().toString();
+            if (e1.isEmpty() || p1.isEmpty()) {
+                toast("이메일과 비밀번호를 입력해 주세요");
+                return;
+            }
+            in.setEnabled(false);
+            up.setEnabled(false);
+            toast(signUp ? "가입하는 중…" : "로그인하는 중…");
+            new Thread(() -> {
+                String err = null;
+                try {
+                    Sync.signIn(getApplicationContext(), e1, p1, signUp);
+                    Sync.syncNow(getApplicationContext());
+                } catch (Exception e) {
+                    err = e.getMessage();
+                }
+                final String fe = err;
+                runOnUiThread(() -> {
+                    in.setEnabled(true);
+                    up.setEnabled(true);
+                    tasks = Store.load(this);
+                    render();
+                    renderSync();
+                    MemoWidget.updateAll(this);
+                    toast(fe == null ? "연결됐어요! 이제 PC와 목록이 맞춰져요" : fe);
+                });
+            }).start();
+        };
+        in.setOnClickListener(go);
+        up.setOnClickListener(go);
     }
 
     // ---------------- 업데이트 ----------------
@@ -367,6 +478,9 @@ public class MainActivity extends Activity {
         listBox = vbox();
         root.addView(listBox);
 
+        syncBox = card(PAPER, LINE);
+        root.addView(syncBox, lp(-1, -2, 0, dp(24), 0, 0));
+
         versionText = tv("일정 메모 v1." + Updater.currentBuild(this) + " · 업데이트 확인", 13, MUTE, false);
         versionText.setGravity(Gravity.CENTER);
         versionText.setPadding(0, dp(20), 0, dp(8));
@@ -507,7 +621,7 @@ public class MainActivity extends Activity {
         c.addView(cb, lp(-1, dp(48), 0, dp(4), 0, 0));
 
         LinearLayout row = hbox();
-        Button add = btn(editId != null ? "수정 저장" : "할 일에 추가", TEAL, WHITE);
+        Button add = btn(editId != null ? "수정 저장" : "일정에 추가", TEAL, WHITE);
         Button drop = btn("빼기", PAPER, INK);
         row.addView(add, weight(0));
         row.addView(drop, weight(dp(6)));

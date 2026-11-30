@@ -21,6 +21,8 @@ public class Task {
     /** 할 일 내용 (할 일일 때만) */
     public String title = "";
     public long created, doneAt;
+    /** 마지막으로 바뀐 시각 (동기화용) */
+    public long updated;
     /** 통화·진행 기록. 오래된 것 → 최근 순으로 저장. */
     public List<Note> notes = new ArrayList<>();
 
@@ -36,7 +38,7 @@ public class Task {
                     .put("phone", phone).put("kind", kind).put("type", type).put("wish", wish)
                     .put("note", note).put("result", result).put("urgent", urgent)
                     .put("done", done).put("created", created).put("doneAt", doneAt)
-                    .put("cat", cat).put("title", title);
+                    .put("cat", cat).put("title", title).put("updated", updated);
             JSONArray a = new JSONArray();
             for (Note n : notes) a.put(new JSONObject().put("t", n.t).put("text", n.text));
             o.put("notes", a);
@@ -63,6 +65,7 @@ public class Task {
         t.doneAt = o.optLong("doneAt");
         t.cat = o.optString("cat");
         t.title = o.optString("title");
+        t.updated = o.optLong("updated");
         JSONArray a = o.optJSONArray("notes");
         if (a != null) {
             for (int i = 0; i < a.length(); i++) {
