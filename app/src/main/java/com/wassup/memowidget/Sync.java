@@ -17,6 +17,7 @@ import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.net.URLEncoder;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -24,8 +25,8 @@ import java.util.Set;
 
 /**
  * Firebase(로그인 + Firestore)와 메모 목록을 맞춤. SDK 없이 HTTPS로 직접 호출.
- * 저장 위치: users/{uid}/tasks/{taskId}  →  { json: "Task JSON 문자열", updated: 숫자 }
- * 규칙: 휴대폰에서 바꾼 것(대기열)을 먼저 올리고, 그다음 서버 목록을 받아 휴대폰 목록을 맞춤.
+ * 저장 위치: users/{uid}/tasks/{taskId}  →  { json: "Task JSON", updated: 숫자, deleted: 참/거짓, srv: 서버 시각 }
+ * 규칙: 휴대폰에서 바꾼 것(대기열)을 먼저 올리고, 그다음 서버에서 바뀐 것만 받아 휴대폰 목록에 반영.
  */
 public class Sync {
     private static final String PREF = "sync";
@@ -150,76 +151,136 @@ public class Sync {
         }).start();
     }
 
-    /** 한 번 동기화. 휴대폰 목록이 바뀌었으면 true. */
+    /**
+     * 한 번 동기화. 휴대폰 목록이 바뀌었으면 true.
+     * 서버 문서마다 srv(서버 기록 시각)가 있어서, 마지막으로 받은 시각 이후에 바뀐 문서만 받아옴.
+     * 지운 항목은 문서를 없애지 않고 deleted=true 표시를 남겨서 다른 기기도 지운 걸 알 수 있게 함.
+     * 하루 한 번(또는 처음)은 전체를 받아 어긋난 게 없게 맞춤.
+     */
     public static boolean syncNow(Context c) throws Exception {
         if (!loggedIn(c)) return false;
         try {
             String tok = token(c);
-            String base = "https://firestore.googleapis.com/v1/projects/" + Config.PROJECT_ID
-                    + "/databases/(default)/documents/users/" + prefs(c).getString("uid", "") + "/tasks";
+            String root = "projects/" + Config.PROJECT_ID + "/databases/(default)/documents";
+            String userPath = root + "/users/" + prefs(c).getString("uid", "");
+            String api = "https://firestore.googleapis.com/v1/";
 
-            // 1) 지운 것 올리기
-            for (String id : getSet(c, "deleted")) {
-                try {
-                    request("DELETE", base + "/" + id, tok, null, null);
-                } catch (HttpError e) {
-                    if (e.code != 404) throw e;
+            // 1) 바뀐 것·지운 것 올리기 (한 번에 묶어서)
+            Set<String> dirty = getSet(c, "dirty"), del = getSet(c, "deleted");
+            if (!dirty.isEmpty() || !del.isEmpty()) {
+                List<Task> local = Store.load(c);
+                JSONArray writes = new JSONArray();
+                for (String id : del) writes.put(write(userPath, id, null));
+                for (String id : dirty) {
+                    Task t = Store.find(local, id);
+                    if (t != null) writes.put(write(userPath, id, t));
                 }
-                Set<String> s = getSet(c, "deleted");
-                s.remove(id);
-                putSet(c, "deleted", s);
+                for (int i = 0; i < writes.length(); i += 400) {
+                    JSONArray part = new JSONArray();
+                    for (int k = i; k < Math.min(i + 400, writes.length()); k++) part.put(writes.get(k));
+                    request("POST", api + root + ":commit", tok, new JSONObject().put("writes", part).toString(), "application/json");
+                }
+                Set<String> d2 = getSet(c, "dirty"), x2 = getSet(c, "deleted");
+                d2.removeAll(dirty);
+                x2.removeAll(del);
+                putSet(c, "dirty", d2);
+                putSet(c, "deleted", x2);
             }
-            // 2) 바뀐 것 올리기
-            for (String id : getSet(c, "dirty")) {
-                Task t = Store.find(Store.load(c), id);
-                if (t != null) {
-                    JSONObject fields = new JSONObject()
-                            .put("json", new JSONObject().put("stringValue", t.toJson().toString()))
-                            .put("updated", new JSONObject().put("integerValue", String.valueOf(t.updated)));
-                    request("PATCH", base + "/" + id, tok, new JSONObject().put("fields", fields).toString(), "application/json");
-                }
-                Set<String> s = getSet(c, "dirty");
-                s.remove(id);
-                putSet(c, "dirty", s);
-            }
-            // 3) 서버 목록 받기
-            List<Task> remote = new ArrayList<>();
-            String pageToken = null;
-            do {
-                String url = base + "?pageSize=300" + (pageToken != null ? "&pageToken=" + URLEncoder.encode(pageToken, "UTF-8") : "");
-                JSONObject r = request("GET", url, tok, null, null);
-                JSONArray docs = r.optJSONArray("documents");
-                if (docs != null) {
-                    for (int i = 0; i < docs.length(); i++) {
-                        JSONObject f = docs.getJSONObject(i).optJSONObject("fields");
-                        if (f == null || f.optJSONObject("json") == null) continue;
-                        try {
-                            remote.add(Task.fromJson(new JSONObject(f.getJSONObject("json").getString("stringValue"))));
-                        } catch (Exception ignored) {
-                        }
-                    }
-                }
-                pageToken = r.optString("nextPageToken", null);
-                if (pageToken != null && pageToken.isEmpty()) pageToken = null;
-            } while (pageToken != null);
 
-            // 4) 휴대폰 목록 맞추기 (그 사이 휴대폰에서 바뀐 건 휴대폰 것을 유지)
+            // 2) 받아오기: 전체 또는 바뀐 것만
+            String lastSrv = prefs(c).getString("srv", "");
+            boolean full = lastSrv.isEmpty() || System.currentTimeMillis() - prefs(c).getLong("full", 0) > 24 * 3600 * 1000L;
+            List<JSONObject> docs = new ArrayList<>();
+            if (full) {
+                String pageToken = null;
+                do {
+                    String url = api + userPath + "/tasks?pageSize=300"
+                            + (pageToken != null ? "&pageToken=" + URLEncoder.encode(pageToken, "UTF-8") : "");
+                    JSONObject r = request("GET", url, tok, null, null);
+                    JSONArray arr = r.optJSONArray("documents");
+                    if (arr != null) for (int i = 0; i < arr.length(); i++) docs.add(arr.getJSONObject(i));
+                    pageToken = r.optString("nextPageToken", null);
+                    if (pageToken != null && pageToken.isEmpty()) pageToken = null;
+                } while (pageToken != null);
+            } else {
+                // 2분 겹쳐서 받음 (같은 시각 근처에 쓰인 것을 놓치지 않도록)
+                String from = Instant.parse(lastSrv).minusSeconds(120).toString();
+                JSONObject q = new JSONObject().put("structuredQuery", new JSONObject()
+                        .put("from", new JSONArray().put(new JSONObject().put("collectionId", "tasks")))
+                        .put("where", new JSONObject().put("fieldFilter", new JSONObject()
+                                .put("field", new JSONObject().put("fieldPath", "srv"))
+                                .put("op", "GREATER_THAN")
+                                .put("value", new JSONObject().put("timestampValue", from)))));
+                JSONArray res = requestArray(api + userPath + ":runQuery", tok, q.toString());
+                for (int i = 0; i < res.length(); i++) {
+                    JSONObject d = res.getJSONObject(i).optJSONObject("document");
+                    if (d != null) docs.add(d);
+                }
+            }
+
+            // 3) 휴대폰 목록에 반영 (그 사이 휴대폰에서 바뀐 건 휴대폰 것을 유지)
+            String maxSrv = lastSrv;
             boolean changed;
             synchronized (Store.LOCK) {
                 List<Task> local = Store.load(c);
-                Set<String> dirty = getSet(c, "dirty"), del = getSet(c, "deleted");
-                List<Task> merged = new ArrayList<>();
-                for (Task t : remote) if (!del.contains(t.id) && !dirty.contains(t.id)) merged.add(t);
-                for (Task t : local) if (dirty.contains(t.id)) merged.add(t);
+                Set<String> dNow = getSet(c, "dirty"), xNow = getSet(c, "deleted");
+                java.util.LinkedHashMap<String, Task> map = new java.util.LinkedHashMap<>();
+                if (!full) for (Task t : local) map.put(t.id, t);
+                for (JSONObject d : docs) {
+                    String name = d.optString("name");
+                    String id = name.substring(name.lastIndexOf('/') + 1);
+                    JSONObject f = d.optJSONObject("fields");
+                    if (f == null) continue;
+                    JSONObject srv = f.optJSONObject("srv");
+                    if (srv != null) {
+                        String ts = srv.optString("timestampValue");
+                        if (!ts.isEmpty() && (maxSrv.isEmpty() || Instant.parse(ts).isAfter(Instant.parse(maxSrv)))) maxSrv = ts;
+                    }
+                    if (dNow.contains(id) || xNow.contains(id)) continue;
+                    boolean gone = f.optJSONObject("deleted") != null && f.getJSONObject("deleted").optBoolean("booleanValue");
+                    JSONObject js = f.optJSONObject("json");
+                    if (gone || js == null || js.optString("stringValue").isEmpty()) {
+                        map.remove(id);
+                        continue;
+                    }
+                    try {
+                        map.put(id, Task.fromJson(new JSONObject(js.getString("stringValue"))));
+                    } catch (Exception ignored) {
+                    }
+                }
+                // 전체 받기일 때: 휴대폰에서만 바뀐(아직 못 올린) 것은 유지
+                if (full) for (Task t : local) if (dNow.contains(t.id)) map.put(t.id, t);
+                List<Task> merged = new ArrayList<>(map.values());
                 changed = !sameContent(local, merged);
                 if (changed) Store.writeRaw(c, merged);
             }
-            prefs(c).edit().putLong("last", System.currentTimeMillis()).remove("err").commit();
+            SharedPreferences.Editor ed = prefs(c).edit().putLong("last", System.currentTimeMillis()).remove("err");
+            if (!maxSrv.isEmpty()) ed.putString("srv", maxSrv);
+            if (full) ed.putLong("full", System.currentTimeMillis());
+            ed.commit();
             return changed;
         } catch (Exception e) {
             prefs(c).edit().putString("err", e.getMessage() == null ? "연결 실패" : e.getMessage()).commit();
             throw e;
         }
+    }
+
+    /** 문서 하나 쓰기(서버 시각 srv 자동 기록). t == null 이면 '지움' 표시. */
+    private static JSONObject write(String userPath, String id, Task t) throws Exception {
+        JSONObject fields = new JSONObject();
+        if (t == null) {
+            fields.put("deleted", new JSONObject().put("booleanValue", true))
+                    .put("json", new JSONObject().put("stringValue", ""))
+                    .put("updated", new JSONObject().put("integerValue", String.valueOf(System.currentTimeMillis())));
+        } else {
+            fields.put("deleted", new JSONObject().put("booleanValue", false))
+                    .put("json", new JSONObject().put("stringValue", t.toJson().toString()))
+                    .put("updated", new JSONObject().put("integerValue", String.valueOf(t.updated)));
+        }
+        return new JSONObject()
+                .put("update", new JSONObject().put("name", userPath + "/tasks/" + id).put("fields", fields))
+                .put("updateTransforms", new JSONArray().put(new JSONObject()
+                        .put("fieldPath", "srv").put("setToServerValue", "REQUEST_TIME")));
     }
 
     private static boolean sameContent(List<Task> a, List<Task> b) {
@@ -253,7 +314,17 @@ public class Sync {
         }
     }
 
+    private static JSONArray requestArray(String url, String bearer, String body) throws Exception {
+        String text = raw("POST", url, bearer, body, "application/json");
+        return text.trim().isEmpty() ? new JSONArray() : new JSONArray(text);
+    }
+
     private static JSONObject request(String method, String url, String bearer, String body, String type) throws Exception {
+        String text = raw(method, url, bearer, body, type);
+        return text.trim().isEmpty() ? new JSONObject() : new JSONObject(text);
+    }
+
+    private static String raw(String method, String url, String bearer, String body, String type) throws Exception {
         HttpURLConnection h = (HttpURLConnection) new URL(url).openConnection();
         h.setConnectTimeout(10000);
         h.setReadTimeout(15000);
@@ -275,7 +346,7 @@ public class Sync {
         InputStream in = code < 400 ? h.getInputStream() : h.getErrorStream();
         String text = in == null ? "" : readAll(in);
         if (code >= 400) throw new HttpError(code, friendly(code, text));
-        return text.trim().isEmpty() ? new JSONObject() : new JSONObject(text);
+        return text;
     }
 
     private static String friendly(int code, String text) {

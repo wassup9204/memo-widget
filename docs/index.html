@@ -214,8 +214,10 @@ try { db.settings({experimentalAutoDetectLongPolling: true}); } catch (e) {}
 let col = null, unsub = null;
 let tasks = [], drafts = [], editId = null, todoMode = false, tab = 'sched', doneFilter = 0, q = '', loaded = false;
 
-function put(t) { t.updated = Date.now(); return col.doc(t.id).set({json: JSON.stringify(t), updated: t.updated}).catch(e => toast('저장 실패: ' + e.message)); }
-function del(t) { return col.doc(t.id).delete().catch(e => toast('삭제 실패: ' + e.message)); }
+// srv: 서버 기록 시각 (휴대폰이 바뀐 것만 받아갈 때 씀). 지울 때는 문서를 없애지 않고 deleted 표시만 남김.
+const SRV = () => firebase.firestore.FieldValue.serverTimestamp();
+function put(t) { t.updated = Date.now(); return col.doc(t.id).set({json: JSON.stringify(t), updated: t.updated, deleted: false, srv: SRV()}).catch(e => toast('저장 실패: ' + e.message)); }
+function del(t) { return col.doc(t.id).set({json: '', updated: Date.now(), deleted: true, srv: SRV()}).catch(e => toast('삭제 실패: ' + e.message)); }
 const label = t => t.cat === 'todo' ? t.title : (t.mgmt || t.building);
 
 auth.onAuthStateChanged(u => {
@@ -224,7 +226,8 @@ auth.onAuthStateChanged(u => {
   $('#login').hidden = true; $('#main').hidden = false; $('#who').textContent = u.email;
   col = db.collection('users').doc(u.uid).collection('tasks');
   unsub = col.onSnapshot(s => {
-    tasks = s.docs.map(d => { try { return Object.assign(blank(), JSON.parse(d.data().json)); } catch (e) { return null; } }).filter(Boolean);
+    tasks = s.docs.map(d => { const v = d.data(); if (v.deleted || !v.json) return null;
+      try { return Object.assign(blank(), JSON.parse(v.json)); } catch (e) { return null; } }).filter(Boolean);
     const first = !loaded; loaded = true; first ? render() : renderLists();
   }, e => toast('불러오기 실패: ' + e.message));
   render();
