@@ -155,11 +155,11 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         if (crashMode) return;
-        tasks = Store.load(this); // 위젯에서 완료한 것 반영
+        reload(); // 위젯에서 완료한 것 반영
         render();
         MemoWidget.updateAll(this); // 앱을 열 때마다 위젯도 다시 연결·갱신
         // 다른 기기(PC)에서 바뀐 내용 받아오기
-        Sync.listener = () -> { tasks = Store.load(this); render(); renderSync(); };
+        Sync.listener = () -> { reload(); render(); renderSync(); };
         try {
             if (Sync.loggedIn(this)) {
                 Sync.schedule(this);
@@ -209,7 +209,7 @@ public class MainActivity extends Activity {
                     }
                     final String fe = e2;
                     runOnUiThread(() -> {
-                        tasks = Store.load(this);
+                        reload();
                         render();
                         renderSync();
                         MemoWidget.updateAll(this);
@@ -263,7 +263,7 @@ public class MainActivity extends Activity {
                 runOnUiThread(() -> {
                     in.setEnabled(true);
                     up.setEnabled(true);
-                    tasks = Store.load(this);
+                    reload();
                     render();
                     renderSync();
                     MemoWidget.updateAll(this);
@@ -538,6 +538,23 @@ public class MainActivity extends Activity {
         versionText.setPadding(0, dp(20), 0, dp(8));
         versionText.setOnClickListener(v -> checkUpdate(true));
         root.addView(versionText, lp(-1, -2, 0, 0, 0, 0));
+    }
+
+    /** 저장된 목록을 다시 불러오되, 이미 화면에 있는 항목은 같은 객체를 유지(내용만 갱신). */
+    private void reload() {
+        java.util.Map<String, Task> cur = new java.util.HashMap<>();
+        for (Task t : tasks) cur.put(t.id, t);
+        List<Task> out = new ArrayList<>();
+        for (Task f : Store.load(this)) {
+            Task e = cur.get(f.id);
+            if (e != null) {
+                e.copyFrom(f);
+                out.add(e);
+            } else {
+                out.add(f);
+            }
+        }
+        tasks = out;
     }
 
     // ---------------- 입력 모드 / 할 일 ----------------

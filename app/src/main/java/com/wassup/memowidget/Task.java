@@ -84,6 +84,29 @@ public class Task {
         return fromJson(toJson());
     }
 
+    /**
+     * 다른 Task의 내용을 이 객체에 덮어씀 (객체는 그대로 유지).
+     * 앱 화면이 목록을 새로 불러와도, 열려 있는 입력창이 잡고 있는 객체가 계속 목록 안에 있도록.
+     */
+    public void copyFrom(Task o) {
+        raw = o.raw; mgmt = o.mgmt; building = o.building; phone = o.phone; kind = o.kind;
+        type = o.type; wish = o.wish; note = o.note; result = o.result; urgent = o.urgent; done = o.done;
+        cat = o.cat; title = o.title; created = o.created; doneAt = o.doneAt; updated = o.updated;
+        java.util.Map<Long, Note> old = new java.util.HashMap<>();
+        for (Note n : notes) old.put(n.t, n);
+        List<Note> list = new ArrayList<>();
+        for (Note n : o.notes) {
+            Note e = old.get(n.t);
+            if (e != null) {
+                e.text = n.text;
+                list.add(e);
+            } else {
+                list.add(n);
+            }
+        }
+        notes = list;
+    }
+
     public boolean isTodo() {
         return "todo".equals(cat);
     }
